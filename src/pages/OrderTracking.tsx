@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from "react";
-import { ArrowLeft, Clock, ShieldAlert, Phone, MessageSquare, CheckCircle2, CircleDot, AlertTriangle, Activity } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import { ArrowLeft, Clock, ShieldAlert, Phone, MessageSquare, CheckCircle2, CircleDot, AlertTriangle, Activity, Volume2 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import RiderMap from "../components/RiderMap";
 import { Order } from "../types";
+import { playStatusChime } from "../utils/audioNotification";
 
 const REST_COORDS: Record<string, { lat: number; lng: number }> = {
   rest_1: { lat: 27.6801, lng: 85.3122 },
@@ -142,6 +143,29 @@ export default function OrderTracking({
   // Poll server for active order status updates dynamically
   const [polledOrder, setPolledOrder] = useState<Order | null>(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
+  const prevStatusRef = useRef<string | null>(null);
+  const [audioNotificationNotice, setAudioNotificationNotice] = useState<string | null>(null);
+
+  // Trigger subtle audio notification when status changes to 'on_the_way'/'picked_up' or 'delivered'
+  useEffect(() => {
+    if (!polledOrder) return;
+    const currentStatus = polledOrder.status;
+    const previousStatus = prevStatusRef.current;
+
+    if (previousStatus && previousStatus !== currentStatus) {
+      if (currentStatus === "on_the_way" || currentStatus === "picked_up") {
+        playStatusChime("out_for_delivery");
+        setAudioNotificationNotice("🛵 Order is out for delivery!");
+        setTimeout(() => setAudioNotificationNotice(null), 6000);
+      } else if (currentStatus === "delivered") {
+        playStatusChime("delivered");
+        setAudioNotificationNotice("🎉 Order delivered successfully!");
+        setTimeout(() => setAudioNotificationNotice(null), 6000);
+      }
+    }
+
+    prevStatusRef.current = currentStatus;
+  }, [polledOrder?.status]);
 
   const getArrivalClockTime = (etaMinutes: number) => {
     const d = new Date();
@@ -317,11 +341,36 @@ export default function OrderTracking({
         <span>Back to Food Hall</span>
       </button>
 
-      <div className="flex items-center justify-between border-b border-gray-150 pb-5 mb-8">
+      {/* Audio notification banner when status updates */}
+      {audioNotificationNotice && (
+        <div className="bg-[#2D6A4F] text-white px-5 py-3 rounded-2xl shadow-lg border border-emerald-400 flex items-center justify-between gap-3 animate-bounce font-extrabold text-xs mb-6">
+          <div className="flex items-center gap-2.5">
+            <Volume2 className="w-4 h-4 text-emerald-200" />
+            <span>{audioNotificationNotice}</span>
+          </div>
+          <span className="text-[10px] bg-white/20 text-white px-2.5 py-1 rounded-full font-mono uppercase tracking-wider">Audio Notification</span>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-150 pb-5 mb-8">
         <div>
-          <span className="text-[10px] bg-[#FF6B35]/10 text-[#FF6B35] font-black px-2.5 py-1 rounded-full uppercase">
-            Order ID: {polledOrder.id}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] bg-[#FF6B35]/10 text-[#FF6B35] font-black px-2.5 py-1 rounded-full uppercase">
+              Order ID: {polledOrder.id}
+            </span>
+            <button
+              onClick={() => {
+                playStatusChime(polledOrder.status === "delivered" ? "delivered" : "out_for_delivery");
+                setAudioNotificationNotice("🔊 Audio notification chime played successfully");
+                setTimeout(() => setAudioNotificationNotice(null), 4000);
+              }}
+              className="flex items-center gap-1.5 text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 rounded-full hover:bg-emerald-100 transition-colors shadow-xxs cursor-pointer"
+              title="Click to test subtle audio notification chime"
+            >
+              <Volume2 className="w-3 h-3 text-emerald-600 animate-pulse" />
+              <span>Audio Chime Active (Click to test)</span>
+            </button>
+          </div>
           <h1 className="text-2xl font-black mt-1.5 text-gray-900 tracking-tight">Standard Culinary Tracker</h1>
         </div>
 
