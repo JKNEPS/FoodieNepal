@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { ShieldCheck, ArrowLeft, Trash2, ShoppingBag, Plus, Minus, Tag, MapPin, Ticket, Info } from "lucide-react";
+import { ShieldCheck, ArrowLeft, Trash2, ShoppingBag, Plus, Minus, Tag, MapPin, Ticket, Info, Loader2 } from "lucide-react";
 import { CartItem, User } from "../types";
+import BotCheckCaptcha, { BotCheckResult } from "../components/BotCheckCaptcha";
 
 interface CheckoutProps {
   cartItems: CartItem[];
@@ -19,8 +20,9 @@ interface CheckoutProps {
     riderTip?: number,
     companyTip?: number,
     guestInfo?: { name: string; email: string; phone: string; address: string },
-    customDeliveryAddress?: string
-  ) => void;
+    customDeliveryAddress?: string,
+    botCheckData?: { captchaId?: string; captchaAnswer?: string; honeypot?: string }
+  ) => Promise<{ success: boolean; error?: string } | void> | void;
   loyaltyPoints: number;
   cartPointsError?: string;
   googleUser: User | null;
@@ -65,30 +67,58 @@ export default function Checkout({
   });
 
   const [validationError, setValidationError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [botCheck, setBotCheck] = useState<BotCheckResult>({
+    captchaId: "",
+    answer: "",
+    honeypot: "",
+    isVerified: false
+  });
 
-  const handlePlaceOrderWithValidation = () => {
+  const handlePlaceOrderWithValidation = async () => {
     setValidationError("");
+
+    // Bot & Honeypot Check
+    if (botCheck.honeypot && botCheck.honeypot.trim().length > 0) {
+      setValidationError("Automated submission blocked by spam filter. Please refresh.");
+      return;
+    }
+
+    if (!botCheck.answer || !botCheck.answer.trim()) {
+      setValidationError("Please solve the Security & Bot Check question below before placing your order.");
+      return;
+    }
     
     if (isGuestMode) {
-      if (!guestName.trim()) {
-        setValidationError("Please enter your Full Name.");
+      const cleanName = guestName.trim();
+      if (!cleanName || cleanName.length < 2) {
+        setValidationError("Please enter your real Full Name (at least 2 characters).");
         return;
       }
-      if (!guestEmail.trim()) {
+      if (/^[\d\W_]+$/.test(cleanName) || /^(.)\1{4,}$/.test(cleanName.toLowerCase())) {
+        setValidationError("Please enter a valid, authentic Full Name.");
+        return;
+      }
+
+      const cleanEmail = guestEmail.trim();
+      if (!cleanEmail) {
         setValidationError("Please enter your Gmail / Email address.");
         return;
       }
-      if (!guestEmail.includes("@") || !guestEmail.includes(".")) {
-        setValidationError("Please enter a valid Gmail / Email address.");
+      const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+      if (!emailRegex.test(cleanEmail)) {
+        setValidationError("Please enter a valid Gmail / Email address (e.g. name@gmail.com).");
         return;
       }
-      if (!guestPhone.trim()) {
+
+      const rawPhone = guestPhone.trim();
+      if (!rawPhone) {
         setValidationError("Please enter your Contact Phone number.");
         return;
       }
-      const cleanPhone = guestPhone.replace(/[\s-+]/g, "");
-      if (cleanPhone.length < 8 || cleanPhone.length > 10) {
-        setValidationError("The contact number must be up to 10 digits.");
+      const cleanPhone = rawPhone.replace(/[\s-+]/g, "");
+      if (cleanPhone.length < 8 || cleanPhone.length > 15 || !/^\d+$/.test(cleanPhone) || /^0+$/.test(cleanPhone)) {
+        setValidationError("Please enter a valid contact phone number (8-15 digits).");
         return;
       }
       
@@ -102,22 +132,37 @@ export default function Checkout({
         return;
       }
 
-      // If everything is valid, proceed!
-      onPlaceOrder(
-        paymentMethod,
-        activePromo?.code,
-        discountAmount,
-        specialNotes,
-        computedRiderTip,
-        computedCompanyTip,
-        {
-          name: guestName.trim(),
-          email: guestEmail.trim(),
-          phone: guestPhone.trim(),
-          address: customerAddress
-        },
-        customDeliveryAddress.trim()
-      );
+      setIsSubmitting(true);
+      try {
+        const result = await onPlaceOrder(
+          paymentMethod,
+          activePromo?.code,
+          discountAmount,
+          specialNotes,
+          computedRiderTip,
+          computedCompanyTip,
+          {
+            name: cleanName,
+            email: cleanEmail,
+            phone: cleanPhone,
+            address: customerAddress
+          },
+          customDeliveryAddress.trim(),
+          {
+            captchaId: botCheck.captchaId,
+            captchaAnswer: botCheck.answer.trim(),
+            honeypot: botCheck.honeypot
+          }
+        );
+
+        if (result && typeof result === "object" && !result.success) {
+          setValidationError(result.error || "Order rejected by server validation.");
+        }
+      } catch (err: any) {
+        setValidationError(err.message || "Failed to place order. Please try again.");
+      } finally {
+        setIsSubmitting(false);
+      }
     } else {
       // Normal user mode
       if (!customerAddress || customerAddress.trim() === "" || customerAddress === "Basantapur, Kathmandu" || customerAddress === "Pokhara, Nepal") {
@@ -125,16 +170,32 @@ export default function Checkout({
         return;
       }
 
-      onPlaceOrder(
-        paymentMethod,
-        activePromo?.code,
-        discountAmount,
-        specialNotes,
-        computedRiderTip,
-        computedCompanyTip,
-        undefined,
-        customDeliveryAddress.trim()
-      );
+      setIsSubmitting(true);
+      try {
+        const result = await onPlaceOrder(
+          paymentMethod,
+          activePromo?.code,
+          discountAmount,
+          specialNotes,
+          computedRiderTip,
+          computedCompanyTip,
+          undefined,
+          customDeliveryAddress.trim(),
+          {
+            captchaId: botCheck.captchaId,
+            captchaAnswer: botCheck.answer.trim(),
+            honeypot: botCheck.honeypot
+          }
+        );
+
+        if (result && typeof result === "object" && !result.success) {
+          setValidationError(result.error || "Order rejected by server validation.");
+        }
+      } catch (err: any) {
+        setValidationError(err.message || "Failed to place order. Please try again.");
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -885,6 +946,11 @@ export default function Checkout({
               </p>
             </div>
 
+            {/* Anti-Spam Security & Human Bot-Check Challenge Widget */}
+            <BotCheckCaptcha
+              onVerifyChange={setBotCheck}
+            />
+
             {validationError && (
               <div className="bg-rose-50 text-rose-600 border border-rose-100 p-3 rounded-xl text-xs font-bold leading-relaxed animate-shake">
                 ⚠️ {validationError}
@@ -893,11 +959,21 @@ export default function Checkout({
 
             <button
               id="btn-place-order"
+              disabled={isSubmitting}
               onClick={handlePlaceOrderWithValidation}
-              className="w-full py-4 bg-[#FF6B35] hover:bg-[#2D6A4F] text-white rounded-xl text-xs font-black transition-all shadow-lg hover:shadow-none flex items-center justify-center gap-2 cursor-pointer"
+              className={`w-full py-4 bg-[#FF6B35] hover:bg-[#2D6A4F] text-white rounded-xl text-xs font-black transition-all shadow-lg hover:shadow-none flex items-center justify-center gap-2 ${isSubmitting ? "opacity-75 cursor-not-allowed" : "cursor-pointer"}`}
             >
-              <ShieldCheck className="w-4 h-4 text-white" />
-              <span>Place Order (NPR Rs. {grandTotal})</span>
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 text-white animate-spin" />
+                  <span>Verifying & Securing Order...</span>
+                </>
+              ) : (
+                <>
+                  <ShieldCheck className="w-4 h-4 text-white" />
+                  <span>Place Order (NPR Rs. {grandTotal})</span>
+                </>
+              )}
             </button>
           </div>
         </div>

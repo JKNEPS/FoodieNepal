@@ -480,9 +480,10 @@ export default function App() {
     riderTip: number = 0,
     companyTip: number = 0,
     guestInfo?: { name: string; email: string; phone: string; address: string },
-    customDeliveryAddress?: string
-  ) => {
-    if (cart.length === 0) return;
+    customDeliveryAddress?: string,
+    botCheckData?: { captchaId?: string; captchaAnswer?: string; honeypot?: string }
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (cart.length === 0) return { success: false, error: "Your cart is empty." };
 
     let updatedUser = googleUser;
     let finalAddress = customerAddress;
@@ -543,7 +544,11 @@ export default function App() {
       notes,
       riderTip,
       companyTip,
-      user: updatedUser
+      user: updatedUser,
+      captchaId: botCheckData?.captchaId,
+      captchaAnswer: botCheckData?.captchaAnswer,
+      hp_website_url: botCheckData?.honeypot,
+      honeypot: botCheckData?.honeypot
     };
 
     try {
@@ -611,9 +616,14 @@ export default function App() {
           setOrderPlacedSuccess(false);
           setCurrentView("tracking");
         }, 2200);
+
+        return { success: true };
+      } else {
+        return { success: false, error: data.error || "Order validation failed. Please check your order details." };
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      return { success: false, error: err.message || "Network communication error. Please try again." };
     }
   };
 

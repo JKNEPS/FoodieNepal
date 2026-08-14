@@ -2310,19 +2310,262 @@ app.post("/api/grocery/buy", (req, res) => {
   }
 });
 
+// CAPTCHA and Anti-Spam Security Store
+interface ServerCaptcha {
+  id: string;
+  question: string;
+  answer: string;
+  createdAt: number;
+}
+
+const activeCaptchas = new Map<string, ServerCaptcha>();
+
+// Automatic cleanup every 5 minutes
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, c] of activeCaptchas.entries()) {
+    if (now - c.createdAt > 15 * 60 * 1000) {
+      activeCaptchas.delete(id);
+    }
+  }
+}, 5 * 60 * 1000);
+
+// Anti-Spam IP Rate Limiting (sliding window per IP or session)
+const orderRateLimitMap = new Map<string, { count: number; firstAttempt: number }>();
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, data] of orderRateLimitMap.entries()) {
+    if (now - data.firstAttempt > 3 * 60 * 1000) {
+      orderRateLimitMap.delete(ip);
+    }
+  }
+}, 60 * 1000);
+
+// GET /api/captcha/new - Generate a random challenge
+app.get("/api/captcha/new", (req, res) => {
+  const operations = ["+", "-", "x"];
+  const op = operations[Math.floor(Math.random() * (operations.length - 1))];
+  let num1 = Math.floor(Math.random() * 12) + 2;
+  let num2 = Math.floor(Math.random() * 10) + 1;
+  let answer = 0;
+  let question = "";
+
+  if (op === "+") {
+    answer = num1 + num2;
+    question = `What is ${num1} + ${num2}?`;
+  } else if (op === "-") {
+    if (num1 < num2) [num1, num2] = [num2 + 2, num1];
+    answer = num1 - num2;
+    question = `What is ${num1} - ${num2}?`;
+  } else {
+    num1 = Math.floor(Math.random() * 6) + 2;
+    num2 = Math.floor(Math.random() * 5) + 2;
+    answer = num1 * num2;
+    question = `What is ${num1} × ${num2}?`;
+  }
+
+  const id = `cap_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  activeCaptchas.set(id, {
+    id,
+    question,
+    answer: String(answer),
+    createdAt: Date.now()
+  });
+
+  res.json({ id, question });
+});
+
 // Order APIs
 app.get("/api/orders", (req, res) => {
   res.json(activeOrders);
 });
 
 app.post("/api/orders", (req, res) => {
+  const clientIp = (req.headers["x-forwarded-for"] as string || req.socket.remoteAddress || "client_unknown").split(",")[0].trim();
+  const now = Date.now();
+
+  // 1. Rate-Limit / Anti-flood check (Max 12 orders per 2 minutes per IP)
+  const rateRecord = orderRateLimitMap.get(clientIp) || { count: 0, firstAttempt: now };
+  if (now - rateRecord.firstAttempt > 2 * 60 * 1000) {
+    rateRecord.count = 1;
+    rateRecord.firstAttempt = now;
+  } else {
+    rateRecord.count += 1;
+  }
+  orderRateLimitMap.set(clientIp, rateRecord);
+
+  if (rateRecord.count > 12) {
+    return res.status(429).json({
+      success: false,
+      error: "Too many order requests detected from this address. Please wait a moment before trying again."
+    });
+  }
+
+  // 2. Bot Trap / Honeypot Check
+  if (req.body.hp_website_url || req.body.honeypot) {
+    console.warn(`[Security Alert] Honeypot triggered from IP ${clientIp}. Blocking order request.`);
+    return res.status(400).json({
+      success: false,
+      error: "Automated submission blocked by anti-spam filter (bot trap triggered)."
+    });
+  }
+
+  // 3. CAPTCHA / Bot Verification Check
+  const { captchaId, captchaAnswer } = req.body;
+  if (captchaId && !captchaId.startsWith("local_")) {
+    const savedCaptcha = activeCaptchas.get(captchaId);
+    if (!savedCaptcha) {
+      return res.status(400).json({
+        success: false,
+        error: "Security verification expired. Please complete the bot check again."
+      });
+    }
+    if (String(captchaAnswer).trim() !== savedCaptcha.answer) {
+      return res.status(400).json({
+        success: false,
+        error: "Security verification challenge answer is incorrect. Please try again."
+      });
+    }
+    // Delete used captcha
+    activeCaptchas.delete(captchaId);
+  }
+
   const { restaurantId, restaurantName, items, total, address, paymentMethod, notes, riderTip, companyTip, user } = req.body;
+
+  // 4. Session & Customer Validation (reject empty, garbage, or missing user details)
+  const targetUser = user || currentUser;
+  if (!targetUser || typeof targetUser !== "object") {
+    return res.status(400).json({
+      success: false,
+      error: "Valid customer session or guest profile is required to place an order."
+    });
+  }
+
+  const customerName = (targetUser.name || "").trim();
+  if (!customerName || customerName.length < 2 || customerName.length > 80) {
+    return res.status(400).json({
+      success: false,
+      error: "Invalid customer name. A valid name of at least 2 characters is required."
+    });
+  }
+  // Check for garbage names (e.g. pure digits, purely symbols, repetitive gibberish)
+  if (/^[\d\W_]+$/.test(customerName) || /^(.)\1{4,}$/.test(customerName.toLowerCase()) || customerName.toLowerCase() === "asdf" || customerName.toLowerCase() === "test test") {
+    return res.status(400).json({
+      success: false,
+      error: "Customer name appears invalid or automated. Please enter a real name."
+    });
+  }
+
+  const customerEmail = (targetUser.email || "").trim();
+  const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+  if (!customerEmail || !emailRegex.test(customerEmail) || customerEmail.length < 5 || customerEmail.length > 120) {
+    return res.status(400).json({
+      success: false,
+      error: "Invalid or malformed email address provided."
+    });
+  }
+
+  const customerPhone = (targetUser.phone || "").trim().replace(/[\s-+()]/g, "");
+  if (!customerPhone || customerPhone.length < 7 || customerPhone.length > 15 || !/^\d+$/.test(customerPhone) || /^0+$/.test(customerPhone)) {
+    return res.status(400).json({
+      success: false,
+      error: "Invalid customer phone number. Must contain between 7 and 15 valid digits."
+    });
+  }
+
+  const finalAddress = (address || targetUser.address || "").trim();
+  if (!finalAddress || finalAddress.length < 5 || finalAddress.length > 400) {
+    return res.status(400).json({
+      success: false,
+      error: "A specific, valid delivery address is required."
+    });
+  }
+  if (finalAddress === "Basantapur, Kathmandu" || finalAddress === "Pokhara, Nepal" || /^[\W_]+$/.test(finalAddress)) {
+    return res.status(400).json({
+      success: false,
+      error: "Please provide a specific delivery address or GPS coordinates."
+    });
+  }
+
+  // 5. Items & Cart Structure Validation
+  if (!items || !Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({
+      success: false,
+      error: "Order must contain at least one valid food or beverage item."
+    });
+  }
+
+  if (items.length > 50) {
+    return res.status(400).json({
+      success: false,
+      error: "Order contains too many items (limit 50 items per single order)."
+    });
+  }
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!it || typeof it !== "object" || !it.menuItem) {
+      return res.status(400).json({
+        success: false,
+        error: "Malformed item structure detected in order items."
+      });
+    }
+    const qty = Number(it.quantity);
+    if (!Number.isInteger(qty) || qty < 1 || qty > 50) {
+      return res.status(400).json({
+        success: false,
+        error: `Invalid quantity for item "${it.menuItem?.name || `Item #${i + 1}`}". Must be an integer between 1 and 50.`
+      });
+    }
+    const price = Number(it.menuItem?.price);
+    if (isNaN(price) || price < 0 || price > 50000) {
+      return res.status(400).json({
+        success: false,
+        error: `Invalid item pricing for "${it.menuItem?.name || `Item #${i + 1}`}".`
+      });
+    }
+    const itemName = (it.menuItem?.name || "").trim();
+    if (!itemName || itemName.length < 2) {
+      return res.status(400).json({
+        success: false,
+        error: `Item name missing or too short at index ${i + 1}.`
+      });
+    }
+  }
+
+  // 6. Pricing & Totals Sanity Validation
+  const computedSubtotal = items.reduce((acc: number, it: any) => acc + (Number(it.menuItem.price) * Number(it.quantity)), 0);
+  if (computedSubtotal <= 0 || computedSubtotal > 500000) {
+    return res.status(400).json({
+      success: false,
+      error: "Computed subtotal is invalid."
+    });
+  }
+
+  if (total !== undefined) {
+    const numTotal = Number(total);
+    if (isNaN(numTotal) || numTotal <= 0 || numTotal > 600000) {
+      return res.status(400).json({
+        success: false,
+        error: "Order total is invalid or exceeds allowable limits."
+      });
+    }
+  }
+
+  // 7. Payment Method Validation
+  const validPaymentMethods = ["cod", "esewa", "khalti", "fonepay", "imepay"];
+  if (paymentMethod && !validPaymentMethods.includes(paymentMethod)) {
+    return res.status(400).json({
+      success: false,
+      error: `Invalid payment method "${paymentMethod}". Allowed methods: ${validPaymentMethods.join(", ")}`
+    });
+  }
   
   if (user) {
     currentUser = user;
   }
   
-  const subtotal = req.body.subtotal || (items && items.reduce((acc: number, it: any) => acc + it.menuItem.price * it.quantity, 0)) || 0;
+  const subtotal = req.body.subtotal || computedSubtotal;
   const deliveryFee = req.body.deliveryFee !== undefined ? req.body.deliveryFee : 40;
   const platformFee = req.body.platformFee !== undefined ? req.body.platformFee : 10;
   const tax = req.body.tax !== undefined ? req.body.tax : Math.round(subtotal * 0.05);
@@ -2339,7 +2582,7 @@ app.post("/api/orders", (req, res) => {
     platformFee,
     tax,
     total,
-    address: address || currentUser.address || "Basantapur, Kathmandu",
+    address: finalAddress,
     paymentMethod,
     status: "placed",
     createdAt: new Date().toISOString(),
