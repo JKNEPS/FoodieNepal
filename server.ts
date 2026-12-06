@@ -212,7 +212,7 @@ async function syncReviewToFirestore(restaurantId: string, review: Review) {
 async function sendDiscordNotification(payload: any, label = "Notification") {
   const webhookUrl = process.env.DISCORD_WEBHOOK_URL || 
                      process.env.VITE_DISCORD_WEBHOOK_URL || 
-                     "https://discord.com/api/webhooks/1507336523710726235/Ls1ubUb2sr0GgWbSqyJF78FN3yYmvXo-mfFpPX2VKidU4n1vB7IkRrPnoWx8TdY_0zK-";
+                     "https://discord.com/api/webhooks/1541994502993084446/G13LDWPiUpapZIdJE-BTdXuHgA5a7hzxkx00o7n7fTHZsg78djF_slTucyhZmuUNYU_K";
 
   if (!webhookUrl || !webhookUrl.startsWith("http")) {
     console.log(`[Discord Webhook] ${label} skipped: No valid webhook URL configured.`);

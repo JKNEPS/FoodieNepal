@@ -1,14 +1,22 @@
-import { Heart, Compass, ShieldCheck, MapPin, Coffee, Globe, Bike } from "lucide-react";
+import { Heart, Compass, ShieldCheck, MapPin, Coffee, Globe, Bike, Sparkles } from "lucide-react";
 import { useState, useEffect } from "react";
+import DeveloperStoryModal from "./DeveloperStoryModal";
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
+  const [showStoryModal, setShowStoryModal] = useState(false);
   const [mapType, setMapType] = useState<"standard" | "satellite">(() => {
     if (typeof window !== "undefined") {
       return (localStorage.getItem("foodienepal_map_view_type") as "standard" | "satellite") || "standard";
     }
     return "standard";
   });
+
+  useEffect(() => {
+    const handleOpenStory = () => setShowStoryModal(true);
+    window.addEventListener("open_developer_story", handleOpenStory);
+    return () => window.removeEventListener("open_developer_story", handleOpenStory);
+  }, []);
 
   const toggleMapView = () => {
     const nextType = mapType === "standard" ? "satellite" : "standard";
@@ -87,15 +95,24 @@ export default function Footer() {
 
           {/* Developer Dedication Section */}
           <div className="space-y-3 p-5 rounded-2xl bg-[#8B1A1A]/5 border border-[#8B1A1A]/10" id="footer_developer_section">
-            <h4 className="text-xs font-mono uppercase tracking-wider text-[#8B1A1A] font-extrabold">
-              Platform Engineering
+            <h4 className="text-xs font-mono uppercase tracking-wider text-[#8B1A1A] font-extrabold flex items-center justify-between">
+              <span>Platform Engineering</span>
+              <span className="text-[10px] bg-orange-100 text-[#8B1A1A] px-2 py-0.5 rounded-full border border-orange-200">Interactive</span>
             </h4>
             <p className="text-xs text-gray-700 leading-relaxed font-sans">
               Designed as a high-fidelity Nepalese catering portal. Developed to support interactive menu animations and AI chatbot assistance.
             </p>
-            <div className="pt-2 text-sm text-gray-800 font-semibold flex items-center gap-1.5">
-              <span>Developed By:</span>
-              <span className="text-[#8B1A1A] hover:underline cursor-pointer">Jenish Sapkota</span>
+            <div className="pt-2 text-sm text-gray-800 font-semibold flex items-center gap-2">
+              <span className="text-xs text-gray-500">Developed By:</span>
+              <button
+                id="footer-developed-by-btn"
+                onClick={() => setShowStoryModal(true)}
+                className="text-[#8B1A1A] hover:text-[#FF6B35] font-black underline underline-offset-2 decoration-[#FF6B35]/40 hover:decoration-[#FF6B35] transition-all cursor-pointer inline-flex items-center gap-1.5 group"
+                title="Watch 3D animated origin story & meet Zyro"
+              >
+                <span>Jenish Sapkota</span>
+                <Sparkles className="w-3.5 h-3.5 text-[#FF6B35] group-hover:scale-125 transition-transform" />
+              </button>
             </div>
           </div>
 
@@ -119,11 +136,32 @@ export default function Footer() {
               </span>
             </button>
           </div>
-          <p className="text-xs text-gray-500 flex items-center gap-1">
-            Built with <Heart className="w-3.5 h-3.5 text-red-500 fill-red-500" /> &amp; Dedication for Foodies in Nepal &bull; <span className="font-semibold text-gray-700">Developed By Jenish Sapkota</span>
+          <p className="text-xs text-gray-500 flex items-center gap-1.5 flex-wrap justify-center sm:justify-end">
+            <span>Built with</span>
+            <Heart className="w-3.5 h-3.5 text-red-500 fill-red-500" />
+            <span>&amp; Dedication for Foodies in Nepal &bull;</span>
+            <button
+              onClick={() => setShowStoryModal(true)}
+              className="font-bold text-gray-800 hover:text-[#FF6B35] hover:underline cursor-pointer transition-colors inline-flex items-center gap-1 ml-0.5"
+              title="Click to view 3D Animated Story & Read about Jenish Sapkota"
+            >
+              <span>Developed By Jenish Sapkota</span>
+              <span className="text-[10px] px-2 py-0.5 bg-[#FF6B35]/10 text-[#8B1A1A] rounded-full font-black border border-[#FF6B35]/20 hover:bg-[#FF6B35]/20">
+                ✨ Story &amp; Bio
+              </span>
+            </button>
           </p>
         </div>
       </div>
+
+      {/* 3D Animated Origin Story and About Jenish Sapkota Modal */}
+      <DeveloperStoryModal
+        isOpen={showStoryModal}
+        onClose={() => setShowStoryModal(false)}
+        onVisitFoodieNepal={() => {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+      />
     </footer>
   );
 }

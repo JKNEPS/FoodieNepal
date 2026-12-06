@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { ArrowLeft, Clock, ShieldAlert, Phone, MessageSquare, CheckCircle2, CircleDot, AlertTriangle, Activity, Volume2 } from "lucide-react";
+import { ArrowLeft, Clock, ShieldAlert, Phone, PhoneCall, Navigation, MessageSquare, CheckCircle2, CircleDot, AlertTriangle, Activity, Volume2 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import RiderMap from "../components/RiderMap";
 import { Order } from "../types";
@@ -391,111 +391,116 @@ export default function OrderTracking({
         {/* Left Column Layout: Vertical timeline steps (Takes 2/5 index space) */}
         <div className="lg:col-span-2 space-y-6">
           
-          {/* ETA Indicator */}
-          <div className="bg-[#FFF8F0] border border-[#FF6B35]/25 px-5 py-5 rounded-3xl flex flex-col gap-4 shadow-sm relative overflow-hidden">
-            {/* Top decorative badge */}
-            <div className="absolute top-0 right-0 bg-[#FF6B35] text-white text-[8px] uppercase tracking-wider px-2.5 py-0.5 rounded-bl-xl font-bold font-mono">
-              Google Maps Traffic Engine V3
-            </div>
-
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-orange-100 flex items-center justify-center text-orange-600 animate-pulse">
-                  <Clock className="w-5 h-5 stroke-[2.5]" />
+          {/* ETA Indicator & OTP Terminal unlock only after order is confirmed via phone call */}
+          {polledOrder.status !== "placed" && (
+            <>
+              {/* ETA Indicator */}
+              <div className="bg-[#FFF8F0] border border-[#FF6B35]/25 px-5 py-5 rounded-3xl flex flex-col gap-4 shadow-sm relative overflow-hidden">
+                {/* Top decorative badge */}
+                <div className="absolute top-0 right-0 bg-[#FF6B35] text-white text-[8px] uppercase tracking-wider px-2.5 py-0.5 rounded-bl-xl font-bold font-mono">
+                  Google Maps Traffic Engine V3
                 </div>
-                <div>
-                  <p className="text-[10px] text-gray-400 font-extrabold tracking-wider leading-none">EXPECTED ARRIVAL TIME</p>
-                  <p className="font-extrabold text-2xl text-[#8B1A1A] mt-1.5 font-sans">
-                    {polledOrder.status === "delivered" ? "Delivered Securely" : `${mapsCalculatedEta} Minutes`}
-                  </p>
-                  {polledOrder.status !== "delivered" && polledOrder.status !== "cancelled" && (
-                    <p className="text-[10.5px] text-[#2D6A4F] font-bold mt-1 tracking-tight leading-normal flex items-center gap-1">
-                      <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-                      Rider will arrive around: <span className="underline decoration-dotted text-gray-950 font-black">{getArrivalClockTime(mapsCalculatedEta)}</span>
-                    </p>
-                  )}
-                </div>
-              </div>
-              
-              <span className="text-[11px] bg-emerald-50 text-emerald-700 font-bold px-3 py-1.5 rounded-xl border border-emerald-100 font-mono self-start shadow-xxs">
-                Rs. {polledOrder.total} COD
-              </span>
-            </div>
 
-            {/* Google Maps Real-Time Telemetry telemetry hud */}
-            {polledOrder.status !== "delivered" && polledOrder.status !== "cancelled" && (
-              <div className="border-t border-dashed border-gray-200 pt-3.5 space-y-2 text-xxs text-gray-600 font-medium">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-gray-400 font-bold">MAP ROUTING:</span>
-                  <span className="text-gray-900 font-extrabold font-mono text-right truncate max-w-[180px]">
-                    {polledOrder.restaurantName} ➔ {polledOrder.address.split(",")[0]}
+                <div className="flex items-start justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-orange-100 flex items-center justify-center text-orange-600 animate-pulse">
+                      <Clock className="w-5 h-5 stroke-[2.5]" />
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-gray-400 font-extrabold tracking-wider leading-none">EXPECTED ARRIVAL TIME</p>
+                      <p className="font-extrabold text-2xl text-[#8B1A1A] mt-1.5 font-sans">
+                        {polledOrder.status === "delivered" ? "Delivered Securely" : `${mapsCalculatedEta} Minutes`}
+                      </p>
+                      {polledOrder.status !== "delivered" && polledOrder.status !== "cancelled" && (
+                        <p className="text-[10.5px] text-[#2D6A4F] font-bold mt-1 tracking-tight leading-normal flex items-center gap-1">
+                          <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+                          Rider will arrive around: <span className="underline decoration-dotted text-gray-950 font-black">{getArrivalClockTime(mapsCalculatedEta)}</span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  
+                  <span className="text-[11px] bg-emerald-50 text-emerald-700 font-bold px-3 py-1.5 rounded-xl border border-emerald-100 font-mono self-start shadow-xxs">
+                    Rs. {polledOrder.total} COD
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-[10px] bg-white/60 p-2.5 rounded-xl border border-gray-100 font-mono">
-                  <div>
-                    <span className="text-gray-400 block font-bold text-[9px]">TOTAL DISTANCE</span>
-                    <span className="text-gray-800 font-extrabold text-xs">{(totalRestaurantToCustomerKm * actualKtmRoadCurveFactor).toFixed(2)} km</span>
+                {/* Google Maps Real-Time Telemetry telemetry hud */}
+                {polledOrder.status !== "delivered" && polledOrder.status !== "cancelled" && (
+                  <div className="border-t border-dashed border-gray-200 pt-3.5 space-y-2 text-xxs text-gray-600 font-medium">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] text-gray-400 font-bold">MAP ROUTING:</span>
+                      <span className="text-gray-900 font-extrabold font-mono text-right truncate max-w-[180px]">
+                        {polledOrder.restaurantName} ➔ {polledOrder.address.split(",")[0]}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-[10px] bg-white/60 p-2.5 rounded-xl border border-gray-100 font-mono">
+                      <div>
+                        <span className="text-gray-400 block font-bold text-[9px]">TOTAL DISTANCE</span>
+                        <span className="text-gray-800 font-extrabold text-xs">{(totalRestaurantToCustomerKm * actualKtmRoadCurveFactor).toFixed(2)} km</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block font-bold text-[9px]">TRAFFIC DELAYS</span>
+                        <span className={`font-extrabold text-xs flex items-center gap-1 ${
+                          trafficCondition === "heavy" ? "text-rose-600" :
+                          trafficCondition === "moderate" ? "text-amber-600" : "text-emerald-600"
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${
+                            trafficCondition === "heavy" ? "bg-rose-500" :
+                            trafficCondition === "moderate" ? "bg-amber-500" : "bg-emerald-500"
+                          }`} />
+                          {trafficCondition === "heavy" ? "Heavy KTM Intersections" :
+                           trafficCondition === "moderate" ? "Moderate (KTM Streets)" : "Free Flow Traffic"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[9px] text-gray-400 italic">
+                      <span>* Calculated based on live GPS coordination to Kathmandu Ward grids</span>
+                      <span className="text-[#FF6B35] font-bold font-mono">Velocity: ~{speedKmh} km/h</span>
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-gray-400 block font-bold text-[9px]">TRAFFIC DELAYS</span>
-                    <span className={`font-extrabold text-xs flex items-center gap-1 ${
-                      trafficCondition === "heavy" ? "text-rose-600" :
-                      trafficCondition === "moderate" ? "text-amber-600" : "text-emerald-600"
-                    }`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${
-                        trafficCondition === "heavy" ? "bg-rose-500" :
-                        trafficCondition === "moderate" ? "bg-amber-500" : "bg-emerald-500"
-                      }`} />
-                      {trafficCondition === "heavy" ? "Heavy KTM Intersections" :
-                       trafficCondition === "moderate" ? "Moderate (KTM Streets)" : "Free Flow Traffic"}
-                    </span>
+                )}
+              </div>
+
+              {/* Secure Dynamic OTP Dropoff Validation */}
+              {polledOrder.status !== "delivered" && polledOrder.status !== "cancelled" && (
+                <div className="bg-white border border-gray-100 p-5 rounded-3xl shadow-xs space-y-4">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 bg-[#FF6B35] rounded-full animate-pulse" />
+                    <h3 className="font-extrabold text-[#8B1A1A] text-xs uppercase tracking-wider">Order Verification Terminal</h3>
                   </div>
-                </div>
 
-                <div className="flex items-center justify-between text-[9px] text-gray-400 italic">
-                  <span>* Calculated based on live GPS coordination to Kathmandu Ward grids</span>
-                  <span className="text-[#FF6B35] font-bold font-mono">Velocity: ~{speedKmh} km/h</span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Secure Dynamic OTP Dropoff Validation */}
-          {polledOrder.status !== "delivered" && polledOrder.status !== "cancelled" && (
-            <div className="bg-white border border-gray-100 p-5 rounded-3xl shadow-xs space-y-4">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 bg-[#FF6B35] rounded-full animate-pulse" />
-                <h3 className="font-extrabold text-[#8B1A1A] text-xs uppercase tracking-wider">Order Verification Terminal</h3>
-              </div>
-
-              <p className="text-[11px] text-gray-500 leading-relaxed">
-                To complete your delivery securely, please provide the following 4-digit OTP code to the rider. 
-                The rider will enter this code in their terminal to confirm and finalize your order.
-              </p>
-              
-              <div className="bg-[#FFF8F0] p-5 rounded-2xl border border-dashed border-orange-200 text-center space-y-3">
-                <div>
-                  <p className="text-[10px] text-orange-700 font-black uppercase tracking-widest animate-pulse">Your Delivery OTP Code</p>
-                  <p className="text-4xl font-mono font-black tracking-widest text-[#8B1A1A] mt-2 bg-white px-4 py-3 rounded-xl inline-block shadow-sm border border-gray-100 select-all">
-                    {polledOrder.deliveryOtp || "4804"}
+                  <p className="text-[11px] text-gray-500 leading-relaxed">
+                    To complete your delivery securely, please provide the following 4-digit OTP code to the rider. 
+                    The rider will enter this code in their terminal to confirm and finalize your order.
                   </p>
-                </div>
-                
-                <div className="bg-emerald-50 text-[#2D6A4F] px-4 py-3 rounded-xl text-left border border-emerald-100 flex items-center gap-3">
-                  <span className="text-xl shrink-0">📸</span>
-                  <div className="text-xs leading-normal font-semibold">
-                    <p className="font-black text-[11px] text-emerald-800">Rider Handshake Code</p>
-                    <p className="text-[10.5px] text-emerald-700">Please take a <b>screenshot of this OTP code</b> now. Show it to your rider upon delivery even if you are offline!</p>
+                  
+                  <div className="bg-[#FFF8F0] p-5 rounded-2xl border border-dashed border-orange-200 text-center space-y-3">
+                    <div>
+                      <p className="text-[10px] text-orange-700 font-black uppercase tracking-widest animate-pulse">Your Delivery OTP Code</p>
+                      <p className="text-4xl font-mono font-black tracking-widest text-[#8B1A1A] mt-2 bg-white px-4 py-3 rounded-xl inline-block shadow-sm border border-gray-100 select-all">
+                        {polledOrder.deliveryOtp || "4804"}
+                      </p>
+                    </div>
+                    
+                    <div className="bg-emerald-50 text-[#2D6A4F] px-4 py-3 rounded-xl text-left border border-emerald-100 flex items-center gap-3">
+                      <span className="text-xl shrink-0">📸</span>
+                      <div className="text-xs leading-normal font-semibold">
+                        <p className="font-black text-[11px] text-emerald-800">Rider Handshake Code</p>
+                        <p className="text-[10.5px] text-emerald-700">Please take a <b>screenshot of this OTP code</b> now. Show it to your rider upon delivery even if you are offline!</p>
+                      </div>
+                    </div>
+
+                    <div className="text-[10px] text-gray-400 font-bold flex items-center justify-center gap-1.5 pt-1">
+                      <span className="inline-block w-1.5 h-1.5 rounded-full bg-orange-400 animate-ping" />
+                      <span>Rider will verify this code to complete delivery</span>
+                    </div>
                   </div>
                 </div>
-
-                <div className="text-[10px] text-gray-400 font-bold flex items-center justify-center gap-1.5 pt-1">
-                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-orange-400 animate-ping" />
-                  <span>Rider will verify this code to complete delivery</span>
-                </div>
-              </div>
-            </div>
+              )}
+            </>
           )}
 
           {/* Core Vertical timeline lists */}
@@ -542,8 +547,54 @@ export default function OrderTracking({
           </div>
         </div>
 
-        {/* Right Column Layout: Rider GPS Maps vector & chat box (Takes 3/5 index space) */}
-        {!otpSuccess && polledOrder.status !== "delivered" && polledOrder.status !== "cancelled" && (
+        {/* Right Column Layout: Awaiting Phone Call Confirmation OR Active Navigation System & Rider Chat */}
+        {polledOrder.status === "placed" && (
+          <div className="lg:col-span-3">
+            <div className="bg-[#FFF8F0] border-2 border-[#FF6B35]/30 rounded-3xl p-8 text-center shadow-sm space-y-5">
+              <div className="w-16 h-16 bg-amber-100 text-[#8B1A1A] rounded-full flex items-center justify-center mx-auto border border-amber-200 relative">
+                <PhoneCall className="w-8 h-8 animate-bounce" />
+                <span className="absolute -top-1 -right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-white animate-ping" />
+              </div>
+
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-widest text-[#FF6B35] font-extrabold bg-orange-50 px-3 py-1 rounded-full border border-orange-200">
+                  Step 1: Phone Call Verification Pending
+                </span>
+                <h3 className="text-xl font-serif italic font-extrabold text-[#8B1A1A] mt-3">
+                  Phone Call Will Arrive Soon!
+                </h3>
+                <p className="text-xs text-gray-700 max-w-md mx-auto mt-2 leading-relaxed font-medium">
+                  Only after you answer and confirm via the incoming verification phone call will your order be confirmed. Once confirmed, the <span className="font-extrabold text-[#2D6A4F]">live GPS navigation system</span>, expected arrival routing, delivery OTP, and rider chat will automatically appear here.
+                </p>
+              </div>
+
+              <div className="bg-white border border-orange-100 rounded-2xl p-4 max-w-md mx-auto text-left space-y-2 text-xs text-gray-600 shadow-xxs">
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-400 font-bold text-[10px] uppercase">Restaurant</span>
+                  <span className="font-extrabold text-gray-900">{polledOrder.restaurantName}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-400 font-bold text-[10px] uppercase">Total Amount</span>
+                  <span className="font-extrabold text-[#8B1A1A]">Rs. {polledOrder.total} ({polledOrder.paymentMethod?.toUpperCase()})</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-400 font-bold text-[10px] uppercase">Navigation System</span>
+                  <span className="font-bold text-amber-700 flex items-center gap-1">
+                    <Navigation className="w-3.5 h-3.5" />
+                    <span>Waiting for order confirmation...</span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-center gap-2 text-[11px] font-bold text-[#2D6A4F]">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                <span>Listening for phone call confirmation...</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {!otpSuccess && polledOrder.status !== "placed" && polledOrder.status !== "delivered" && polledOrder.status !== "cancelled" && (
           <div className="lg:col-span-3 space-y-6">
             
             {/* Embed Kathmandu Vector map */}

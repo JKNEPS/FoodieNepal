@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
+import { PhoneCall, X, Navigation, ShieldCheck } from "lucide-react";
 import Navbar from "./components/Navbar";
 import Home from "./pages/Home";
 import Restaurant from "./pages/Restaurant";
@@ -612,10 +613,6 @@ export default function App() {
         
         setLoyaltyPoints((pts) => pts + earnedPoints);
         setOrderPlacedSuccess(true);
-        setTimeout(() => {
-          setOrderPlacedSuccess(false);
-          setCurrentView("tracking");
-        }, 2200);
 
         return { success: true };
       } else {
@@ -1011,36 +1008,75 @@ export default function App() {
 
       {orderPlacedSuccess && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fadeIn">
-          <div className="bg-[#FFF8F0] border-2 border-[#8B1A1A] text-gray-950 p-8 rounded-3xl max-w-sm w-full text-center shadow-2xl relative overflow-hidden">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-phone-confirm-title"
+            className="bg-[#FFF8F0] border-2 border-[#8B1A1A] text-gray-950 p-7 sm:p-8 rounded-3xl max-w-md w-full text-center shadow-2xl relative overflow-hidden"
+          >
             <div className="absolute top-0 inset-x-0 h-2 bg-gradient-to-r from-orange-500 via-[#8B1A1A] to-emerald-500" />
-            
-            <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4 shadow-inner animate-bounce">
-              <svg className="w-10 h-10 stroke-[2.5]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
+
+            {/* Required Close (×) Button */}
+            <button
+              id="btn-close-order-popup"
+              type="button"
+              onClick={() => {
+                setOrderPlacedSuccess(false);
+                setCurrentView("tracking");
+              }}
+              aria-label="Close confirmation message"
+              title="Close (×) to continue to navigation & tracking"
+              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white hover:bg-[#8B1A1A] text-[#8B1A1A] hover:text-white border border-[#8B1A1A]/20 shadow-sm flex items-center justify-center transition-all cursor-pointer active:scale-95"
+            >
+              <X className="w-5 h-5 stroke-[2.5]" />
+            </button>
+
+            <div className="w-16 h-16 bg-amber-100 text-[#8B1A1A] rounded-full flex items-center justify-center mx-auto mb-4 shadow-inner border border-amber-200 relative">
+              <PhoneCall className="w-8 h-8 animate-bounce" />
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-white animate-ping" />
             </div>
-            
-            <h3 className="text-xl font-serif italic font-extrabold text-[#8B1A1A] mb-1">
-              Order successfully placed !
+
+            <h3
+              id="order-phone-confirm-title"
+              className="text-xl font-serif italic font-extrabold text-[#8B1A1A] mb-1 pr-4 pl-4"
+            >
+              Order Placed! Phone Call Coming Soon
             </h3>
             <p className="text-[10px] font-mono text-[#FF6B35] tracking-widest uppercase font-bold mb-4">
-              Nepalese Gastronomy Dispatch
+              {activeOrder?.id ? `Order ID: ${activeOrder.id}` : "Verification Call Pending"}
             </p>
-            <p className="text-xs text-gray-700 leading-relaxed max-w-xs mx-auto mb-6">
-              Hajur! Your high-fidelity culinary order has been safely locked in. Preparing standard delivery live maps...
-            </p>
-            
-            <div className="bg-gray-50 border border-gray-100 rounded-2xl p-3.5 mb-5 text-[11px] text-gray-500">
+
+            <div className="bg-white border border-orange-200 rounded-2xl p-4 mb-4 text-left space-y-2.5 shadow-xxs">
+              <p className="text-xs text-gray-800 font-bold leading-relaxed">
+                📞 A confirmation phone call will arrive to you soon{googleUser?.phone && googleUser.phone !== "Not Available" ? ` on ${googleUser.phone}` : ""}.
+              </p>
+              <p className="text-xs text-gray-700 leading-relaxed">
+                Only after you confirm on the phone call will your order be confirmed, and then the <span className="font-extrabold text-[#2D6A4F]">live GPS navigation system</span>, delivery OTP, and other tracking details will be shown.
+              </p>
+            </div>
+
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3 mb-4 text-[11px] text-gray-700 space-y-1.5">
               <div className="flex items-center justify-between">
-                <span>Loyalty Multiplier:</span>
-                <span className="text-emerald-600 font-bold">+25 loyalty points secured</span>
+                <span className="flex items-center gap-1.5 font-semibold">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Loyalty Points Secured:</span>
+                </span>
+                <span className="text-emerald-700 font-extrabold">
+                  +{Math.floor((activeOrder?.subtotal || 0) / 100) * 10} pts
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[10px] text-gray-500">
+                <span className="flex items-center gap-1.5">
+                  <Navigation className="w-3 h-3 text-[#FF6B35]" />
+                  <span>Navigation & Tracker:</span>
+                </span>
+                <span className="font-bold text-[#8B1A1A]">Unlocks after phone confirmation</span>
               </div>
             </div>
 
-            <div className="flex items-center justify-center gap-1.5 text-[10px] text-gray-400 font-medium">
-              <div className="w-1.5 h-1.5 rounded-full bg-[#FF6B35] animate-ping" />
-              <span>Redirecting to order tracking section...</span>
-            </div>
+            <p className="text-[11px] text-gray-500 font-semibold leading-relaxed">
+              This message stays visible until you close it by clicking the <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#8B1A1A]/10 text-[#8B1A1A] font-black align-middle mx-0.5">×</span> sign above.
+            </p>
           </div>
         </div>
       )}
