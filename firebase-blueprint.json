@@ -60,6 +60,133 @@
         "restaurantReply": { "type": "string", "description": "Response from the kitchen vendor" }
       },
       "required": ["id", "restaurantId", "userName", "rating", "comment", "date"]
+    },
+    "CustomerPassport": {
+      "title": "CustomerPassport",
+      "description": "Personalized Nepali Food Passport record owned by a single customer",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerAvatar": { "type": "string" },
+        "passportNumber": { "type": "string" },
+        "totalDishesTried": { "type": "integer" },
+        "totalStampsCollected": { "type": "integer" },
+        "uniqueDishesCount": { "type": "integer" },
+        "completionPercentage": { "type": "number" },
+        "animationsEnabled": { "type": "boolean" },
+        "voiceEnabled": { "type": "boolean" },
+        "issuedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "customerId", "customerName", "passportNumber", "totalStampsCollected"]
+    },
+    "PassportStamp": {
+      "title": "PassportStamp",
+      "description": "Admin-managed stamp catalog mapped to actual restaurant menu items",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "menuItemId": { "type": "string" },
+        "restaurantId": { "type": "string" },
+        "categoryKey": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "stampTitle": { "type": "string" },
+        "allowRepeatCollection": { "type": "boolean" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "menuItemId", "restaurantId", "categoryKey", "stampTitle"]
+    },
+    "CustomerCollectedStamp": {
+      "title": "CustomerCollectedStamp",
+      "description": "Awarded dish stamps tied to verified completed orders",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "passportId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "stampId": { "type": "string" },
+        "menuItemId": { "type": "string" },
+        "orderId": { "type": "string" },
+        "collectedAt": { "type": "string", "format": "date-time" },
+        "collectionCount": { "type": "integer" },
+        "animationSeen": { "type": "boolean" }
+      },
+      "required": ["id", "passportId", "customerId", "stampId", "menuItemId", "orderId"]
+    },
+    "PassportAchievement": {
+      "title": "PassportAchievement",
+      "description": "Food Passport milestone definition",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "title": { "type": "string" },
+        "ruleType": { "type": "string" },
+        "threshold": { "type": "integer" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "code", "title", "ruleType", "threshold"]
+    },
+    "CustomerAchievement": {
+      "title": "CustomerAchievement",
+      "description": "Customer unlocked passport achievement record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "passportId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "achievementId": { "type": "string" },
+        "unlockedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "passportId", "customerId", "achievementId", "unlockedAt"]
+    },
+    "PassportReward": {
+      "title": "PassportReward",
+      "description": "Admin-configurable reward milestone",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "title": { "type": "string" },
+        "requiredUniqueDishes": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "requiresAdminApproval": { "type": "boolean" }
+      },
+      "required": ["id", "code", "title", "requiredUniqueDishes", "isActive"]
+    },
+    "CustomerRewardRedemption": {
+      "title": "CustomerRewardRedemption",
+      "description": "Customer reward redemption request and fulfillment tracking",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "passportId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "rewardId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending_approval", "approved", "fulfilled", "rejected"] },
+        "redemptionCode": { "type": "string" },
+        "requestedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "passportId", "customerId", "rewardId", "status", "redemptionCode"]
+    },
+    "PassportStampTransaction": {
+      "title": "PassportStampTransaction",
+      "description": "Immutable audit ledger of every stamp grant/revocation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "passportId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "stampId": { "type": "string" },
+        "orderId": { "type": "string" },
+        "action": { "type": "string" },
+        "quantityDelta": { "type": "integer" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "passportId", "customerId", "stampId", "action", "quantityDelta", "reason"]
     }
   },
   "firestore": {
@@ -74,6 +201,38 @@
     "/reviews/{reviewId}": {
       "schema": "Review",
       "description": "Social reviews feedback records"
+    },
+    "/customer_passports/{passportId}": {
+      "schema": "CustomerPassport",
+      "description": "Private customer food passport records"
+    },
+    "/passport_stamps/{stampId}": {
+      "schema": "PassportStamp",
+      "description": "Admin-managed stamp catalog"
+    },
+    "/customer_collected_stamps/{collectedId}": {
+      "schema": "CustomerCollectedStamp",
+      "description": "Customer awarded dish stamps"
+    },
+    "/passport_achievements/{achievementId}": {
+      "schema": "PassportAchievement",
+      "description": "Configured achievement definitions"
+    },
+    "/customer_achievements/{recordId}": {
+      "schema": "CustomerAchievement",
+      "description": "Unlocked achievements per customer"
+    },
+    "/passport_rewards/{rewardId}": {
+      "schema": "PassportReward",
+      "description": "Admin-configured passport rewards"
+    },
+    "/customer_reward_redemptions/{redemptionId}": {
+      "schema": "CustomerRewardRedemption",
+      "description": "Customer reward claim and approval records"
+    },
+    "/passport_stamp_transactions/{txId}": {
+      "schema": "PassportStampTransaction",
+      "description": "Immutable stamp award and admin adjustment audit log"
     }
   }
 }

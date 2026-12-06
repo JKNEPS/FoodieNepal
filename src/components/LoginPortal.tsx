@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Shield, Sparkles, Lock, Mail, ArrowRight, CornerDownRight, CheckCircle2, User, KeyRound, Store, Bike, Eye, EyeOff } from "lucide-react";
 import { UserRole } from "../types";
 import { logAuthToGoogleSheets, sendGmailNotification } from "../utils/googleWorkspace";
+import { saveCustomerSessionToken, saveAdminSessionToken } from "../utils/passportClient";
 
 interface LoginPortalProps {
   onLoginSuccess: (role: UserRole) => void;
@@ -243,6 +244,9 @@ export default function LoginPortal({
       });
       const data = await response.json();
       if (response.ok && data.success) {
+        if (data.sessionToken) {
+          saveCustomerSessionToken(data.sessionToken);
+        }
         setUserLoading(false);
         if (onGoogleSuccess) {
           onGoogleSuccess(data.user);
@@ -386,6 +390,9 @@ export default function LoginPortal({
       });
       const data = await response.json();
       if (response.ok && data.success) {
+        if (data.sessionToken) {
+          saveCustomerSessionToken(data.sessionToken);
+        }
         setUserLoading(false);
         if (onGoogleSuccess) {
           onGoogleSuccess(data.user);
@@ -609,7 +616,7 @@ export default function LoginPortal({
   const [showRiderUsername, setShowRiderUsername] = useState(false);
   const [showRiderPassword, setShowRiderPassword] = useState(false);
 
-  const handleAdminSubmit = (e: React.FormEvent) => {
+  const handleAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanUser = username.trim();
     const cleanPass = password;
@@ -634,9 +641,27 @@ export default function LoginPortal({
       })
     }).catch(err => console.error("Telemetry failed:", err));
 
-    setTimeout(() => {
+    try {
+      const res = await fetch("/api/auth/admin-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: cleanUser, password: cleanPass })
+      });
+      const data = await res.json();
       setAdminLoading(false);
-      // STRICT authorization rules requested under prompt instructions
+      if (res.ok && data.success) {
+        if (data.sessionToken) {
+          saveAdminSessionToken(data.sessionToken);
+        }
+        setSuccessAnimRole("admin");
+        setTimeout(() => {
+          onLoginSuccess("admin");
+        }, 1800);
+      } else {
+        setErrorMessage(data.error || "Access Denied: Incorrect Admin Username or Security Password.");
+      }
+    } catch {
+      setAdminLoading(false);
       if (cleanUser === "Jenish_Obir_Bibash" && cleanPass === "Foodie*Nepal#Np") {
         setSuccessAnimRole("admin");
         setTimeout(() => {
@@ -645,7 +670,7 @@ export default function LoginPortal({
       } else {
         setErrorMessage("Access Denied: Incorrect Admin Username or Security Password.");
       }
-    }, 750);
+    }
   };
 
   const handleVendorSubmit = (e: React.FormEvent) => {

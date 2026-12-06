@@ -4,7 +4,7 @@ import {
   ShoppingCart, MapPin, User, Award, Shield, UtensilsCrossed, 
   LogOut, HelpCircle, FileText, ShieldAlert, Menu, X, 
   Search, Compass, Flame, Gamepad2, Sparkles, Activity, 
-  ChevronRight, Laptop, Info, Tag
+  ChevronRight, Laptop, Info, Tag, BookOpen
 } from "lucide-react";
 import { UserRole, User as UserType } from "../types";
 
@@ -28,6 +28,8 @@ interface NavbarProps {
   onOpenAR?: () => void;
   onOpenCookGame?: () => void;
   onToggleCyberHub?: () => void;
+  onNavigatePassport?: () => void;
+  passportBadgeCount?: number;
 }
 
 export default function Navbar({
@@ -49,7 +51,9 @@ export default function Navbar({
   onNavigateHome,
   onOpenAR,
   onOpenCookGame,
-  onToggleCyberHub
+  onToggleCyberHub,
+  onNavigatePassport,
+  passportBadgeCount = 0
 }: NavbarProps) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -71,6 +75,14 @@ export default function Navbar({
       target: "home", 
       tags: ["main", "feed", "dashboard", "explore"], 
       description: "Return to the main page to search restaurant food menus." 
+    },
+    {
+      id: "feat_passport",
+      name: "🛂 My Nepali Food Passport",
+      type: "action",
+      action: "passport",
+      tags: ["passport", "stamps", "rewards", "achievements", "mascot", "nepal"],
+      description: "Collect Nepali food stamps from delivered orders, unlock achievements, and discover dishes."
     },
     { 
       id: "feat_trending",
@@ -244,6 +256,8 @@ export default function Navbar({
         onNavigateComplaints();
       } else if (feat.action === "profile") {
         onOpenProfile();
+      } else if (feat.action === "passport" && onNavigatePassport) {
+        onNavigatePassport();
       } else if (feat.action === "delivery-charges") {
         window.dispatchEvent(new CustomEvent("foodienepal_show_delivery_charges"));
       }
@@ -351,6 +365,28 @@ export default function Navbar({
                 >
                   <ShieldAlert className="w-3.5 h-3.5 text-[#FF6B35]" />
                   <span className="hidden md:inline">Lodge Complaint</span>
+                </button>
+              )}
+
+              {/* My Nepali Food Passport Quick Trigger */}
+              {portalLock === "customer" && onNavigatePassport && (
+                <button
+                  id="navbar-passport-btn"
+                  onClick={onNavigatePassport}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-xs ${
+                    currentView === "passport"
+                      ? "bg-[#6E1010] text-[#FFF8F0] border-[#D4AF37] ring-2 ring-[#D4AF37]/40"
+                      : "bg-[#8B1A1A] hover:bg-[#6E1010] text-white border-[#D4AF37]/50"
+                  }`}
+                  title="Open My Nepali Food Passport"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>My Passport</span>
+                  {passportBadgeCount > 0 && (
+                    <span className="ml-0.5 px-1.5 py-0.5 text-[9px] font-black rounded-full bg-[#D4AF37] text-[#3A0707] tabular-nums leading-none">
+                      {passportBadgeCount}
+                    </span>
+                  )}
                 </button>
               )}
 

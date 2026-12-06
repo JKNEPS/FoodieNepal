@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from "react";
-import { Shield, Users, UtensilsCrossed, Calendar, TicketPercent, Check, X, Plus, Trash2, TrendingUp, HandCoins, MessageSquare, AlertTriangle, FileText, CheckCircle, Clock } from "lucide-react";
+import { Shield, Users, UtensilsCrossed, Calendar, TicketPercent, Check, X, Plus, Trash2, TrendingUp, HandCoins, MessageSquare, AlertTriangle, FileText, CheckCircle, Clock, BookOpen } from "lucide-react";
 import GoogleFormsHub from "./GoogleFormsHub";
+import AdminPassportManager from "./AdminPassportManager";
 
 export default function AdminPortalPanel() {
+  const [adminDeskTab, setAdminDeskTab] = useState<"operations" | "passport">("operations");
   // Complaints and resolution states
   const [complaints, setComplaints] = useState<any[]>([]);
   const [complaintsLoading, setComplaintsLoading] = useState(true);
@@ -154,6 +156,38 @@ export default function AdminPortalPanel() {
         </div>
       </div>
 
+      {/* Admin Mode Switcher */}
+      <div className="flex flex-wrap items-center gap-2 mb-6 bg-white p-1.5 rounded-2xl border border-gray-200 w-max shadow-xs">
+        <button
+          type="button"
+          onClick={() => setAdminDeskTab("operations")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+            adminDeskTab === "operations"
+              ? "bg-[#8B1A1A] text-white shadow-sm"
+              : "text-gray-600 hover:text-gray-900"
+          }`}
+        >
+          <Shield className="w-3.5 h-3.5" />
+          <span>Platform Operations</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setAdminDeskTab("passport")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+            adminDeskTab === "passport"
+              ? "bg-[#8B1A1A] text-white shadow-sm"
+              : "text-gray-600 hover:text-gray-900"
+          }`}
+        >
+          <BookOpen className="w-3.5 h-3.5 text-[#D4AF37]" />
+          <span>My Nepali Food Passport Manager</span>
+        </button>
+      </div>
+
+      {adminDeskTab === "passport" ? (
+        <AdminPassportManager />
+      ) : (
+        <>
       {/* Grid of Key Analytical KPI metrics */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-5 mb-8">
         <div className="bg-white p-5 rounded-2xl border border-gray-150 shadow-sm flex items-center justify-between">
@@ -593,6 +627,8 @@ export default function AdminPortalPanel() {
       <div className="mt-8">
         <GoogleFormsHub />
       </div>
+        </>
+      )}
 
     </div>
   );

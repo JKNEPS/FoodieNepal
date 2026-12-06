@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
-import { Star, MapPin, Bike, Heart, Sparkles, Flame, Store, Plus, Clock, Compass, Activity, ArrowRight, Zap } from "lucide-react";
+import { Star, MapPin, Bike, Heart, Sparkles, Flame, Store, Plus, Clock, Compass, Activity, ArrowRight, Zap, BookOpen } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import HeroBanner from "../components/HeroBanner";
-import { Restaurant, MenuItem, GroceryItem, Order, CartItem } from "../types";
+import { Restaurant, MenuItem, GroceryItem, Order, CartItem, PassportSummaryResponse } from "../types";
 import { fallbackRestaurants } from "../utils/apiFallback";
 
 // Import custom high-resolution food assets
@@ -39,6 +39,8 @@ interface HomeProps {
   onChangeLoyaltyPoints: (pts: number | ((p: number) => number)) => void;
   onTrackOrder: (order: Order) => void;
   cartItems: CartItem[];
+  onOpenPassport?: () => void;
+  passportSummary?: PassportSummaryResponse | null;
 }
 
 // Correct high-resolution images for the loyalty prize hub
@@ -368,7 +370,9 @@ export default function Home({
   loyaltyPoints,
   onChangeLoyaltyPoints,
   onTrackOrder,
-  cartItems
+  cartItems,
+  onOpenPassport,
+  passportSummary
 }: HomeProps) {
   const [restaurants, setRestaurants] = useState<Restaurant[]>(fallbackRestaurants);
   const [searchQuery, setSearchQuery] = useState("");
@@ -726,6 +730,48 @@ export default function Home({
 
       {/* UNIFIED FOOD FEED & REAL-TIME DISPATCH LOGS LAYOUT */}
       <div className="space-y-12">
+        {/* MY NEPALI FOOD PASSPORT FEATURE ENTRY CARD */}
+        {onOpenPassport && (
+          <div className="bg-gradient-to-r from-[#590C0C] via-[#8B1A1A] to-[#2D6A4F] p-5 sm:p-6 rounded-3xl border border-[#D4AF37]/40 shadow-xl text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-left relative overflow-hidden">
+            <div className="absolute -right-8 -top-8 w-40 h-40 rounded-full bg-[#D4AF37]/10 blur-2xl pointer-events-none" />
+            <div className="flex items-start sm:items-center gap-4 relative z-10">
+              <div className="p-3.5 rounded-2xl bg-[#FFF8F0]/10 border border-[#D4AF37]/40 flex-shrink-0">
+                <BookOpen className="w-7 h-7 text-[#D4AF37]" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#D4AF37] font-black">
+                    My Nepali Food Passport
+                  </span>
+                  {passportSummary?.passport?.passportNumber && (
+                    <span className="text-[10px] font-mono bg-black/25 px-2 py-0.5 rounded-md border border-white/10 text-amber-200 tabular-nums">
+                      #{passportSummary.passport.passportNumber}
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-lg sm:text-xl font-serif italic font-bold text-[#FFF8F0] mt-0.5">
+                  Taste Nepal, Explore Nepal, Collect Memories!
+                </h3>
+                <p className="text-xs text-white/80 mt-0.5 leading-relaxed">
+                  {passportSummary
+                    ? `${passportSummary.passport.uniqueDishesCount} / ${passportSummary.stamps.filter((s) => s.isActive).length} dishes discovered (${passportSummary.passport.completionPercentage}% complete) • ${passportSummary.unlockedAchievements.length} achievements unlocked`
+                    : "Complete delivered orders across Himalayan, Newari, Thakali, and Momo dishes to earn embossed cultural stamps and admin-verified rewards."}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenPassport}
+              className="relative z-10 px-5 py-3 rounded-2xl bg-[#D4AF37] hover:bg-[#e4c252] text-[#3A0707] font-black text-xs uppercase tracking-wider shadow-lg transition-all flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer active:scale-95"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>Open My Passport</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         <div className="space-y-12">
           {/* LOYALTY REWARDS & LEADERBOARD GRID */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8 text-left">

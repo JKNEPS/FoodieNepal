@@ -6,6 +6,7 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import { Restaurant, MenuItem, Order, ChatMessage, Review, User, GroceryItem, Complaint } from "./src/types";
+import { PassportEngine, signSessionToken, verifySessionToken, SessionPayload } from "./passportEngine";
 
 // Initialize Firebase SDK on Server-Side to sync database collections
 // Initialize Firebase Admin SDK on Server-Side to bypass security rules and sync database collections
@@ -158,7 +159,7 @@ async function syncUserToFirestore(user: User) {
 async function syncOrderToFirestore(order: Order) {
   if (!isFirestoreWriteEnabled) return;
   try {
-    const orderUserId = currentUser ? currentUser.id : "usr_guest";
+    const orderUserId = order.userId || (currentUser ? currentUser.id : "usr_guest");
     await db.collection("orders").doc(order.id).set({
       id: order.id,
       restaurantId: order.restaurantId,
@@ -848,6 +849,39 @@ const sampleMenuItems: Record<string, MenuItem[]> = {
       isVeg: true,
       isPopular: true,
       ingredients: [ingRice, ingPotato, ingMustard, ingSpices, ingButter]
+    },
+    {
+      id: "item_bak_1",
+      name: "Bakery Butter Bun (Sweet Fluffy Neighborhood Bun Brushed with Fresh Ghee)",
+      price: 75,
+      description: "Sweet, fluffy neighborhood bakery bun brushed with pure clarifying butter.",
+      category: "Bakery",
+      image: "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&q=80&w=400",
+      spiceLevel: "Mild",
+      isVeg: true,
+      ingredients: [ingFlour, ingButter]
+    },
+    {
+      id: "item_bak_2",
+      name: "Yak Cheese Butter Croissant (Flaky Golden Pastry Filled with Melted Local Mountain Cheese)",
+      price: 155,
+      description: "Flaky golden croissant stuffed with melted local Himalayan mountain yak cheese cream.",
+      category: "Bakery",
+      image: "https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&q=80&w=400",
+      spiceLevel: "Mild",
+      isVeg: true,
+      ingredients: [ingFlour, ingButter]
+    },
+    {
+      id: "item_bak_3",
+      name: "Kathmandu Honey Roasted Almond Cake (Moist Sponge slice with Local Cardamom Honey Syrup)",
+      price: 120,
+      description: "Moist sponge slice loaded with crunchy roasted almonds and local honey syrup toppings.",
+      category: "Bakery",
+      image: "https://images.unsplash.com/photo-1587314168485-3236d6710814?auto=format&fit=crop&q=80&w=400",
+      spiceLevel: "Mild",
+      isVeg: true,
+      ingredients: [ingFlour, ingButter]
     }
   ],
   "rest_6": [
@@ -1017,6 +1051,86 @@ let sampleReviews: Record<string, Review[]> = {
 // Rider State
 let riderOffline = false;
 let riderDashboardEarnings = { today: 640, weeklySum: 3820, deliveriesCount: 14, tips: 120 };
+
+// Initialize My Nepali Food Passport Engine
+const passportEngine = new PassportEngine(sampleRestaurants, sampleMenuItems, {
+  onSyncCollection: (collectionName, docId, data) => {
+    if (!db || !isFirestoreWriteEnabled) return;
+    db.collection(collectionName)
+      .doc(docId)
+      .set(data)
+      .catch((err: any) => console.warn(`[Firestore Passport Sync] ${collectionName}/${docId}:`, err?.message || err));
+  },
+});
+
+passportEngine.backfillExistingRecords(users, activeOrders);
+
+function issueUserSessionToken(user: User): string {
+  return signSessionToken({
+    userId: user.id,
+    role: user.role || "customer",
+    email: user.email,
+    name: user.name,
+    isGuest: Boolean(user.isGuest),
+  });
+}
+
+function getRequestSession(req: express.Request): SessionPayload | null {
+  const authHeader = req.headers.authorization || "";
+  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  const headerToken = (req.headers["x-session-token"] as string) || "";
+  return verifySessionToken(bearer || headerToken);
+}
+
+function findUserBySession(session: SessionPayload): User | null {
+  const existing = users.find((u) => u.id === session.userId);
+  if (existing) return existing;
+  if (currentUser && currentUser.id === session.userId) return currentUser;
+  return {
+    id: session.userId,
+    name: session.name || "Foodie Traveler",
+    email: session.email || "",
+    phone: "",
+    role: session.role || "customer",
+    foodiePoints: 0,
+    isGuest: Boolean(session.isGuest),
+  };
+}
+
+function requireCustomerOrOwnerSession(
+  req: express.Request,
+  res: express.Response
+): { session: SessionPayload; user: User } | null {
+  const session = getRequestSession(req);
+  if (!session) {
+    res.status(401).json({ success: false, error: "Authentication required to access your Nepali Food Passport." });
+    return null;
+  }
+  const requestedCustomerId = (req.query.customerId as string) || (req.params.customerId as string);
+  if (requestedCustomerId && requestedCustomerId !== session.userId && session.role !== "admin") {
+    res.status(403).json({ success: false, error: "Forbidden: Customers can only view their own private Food Passport." });
+    return null;
+  }
+  const user = findUserBySession(session);
+  if (!user) {
+    res.status(401).json({ success: false, error: "User session not found." });
+    return null;
+  }
+  return { session, user };
+}
+
+function requireAdminSession(req: express.Request, res: express.Response): SessionPayload | null {
+  const session = getRequestSession(req);
+  if (!session) {
+    res.status(401).json({ success: false, error: "Administrator authentication required." });
+    return null;
+  }
+  if (session.role !== "admin") {
+    res.status(403).json({ success: false, error: "Forbidden: Administrator privileges required." });
+    return null;
+  }
+  return session;
+}
 
 // Order Lifecycle Simulator interval (ticks every 10s to simulate delivery flow)
 setInterval(() => {
@@ -1223,7 +1337,8 @@ app.post("/api/auth/otp-verify", (req, res) => {
   
   currentUser = user;
   syncUserToFirestore(user);
-  res.json({ success: true, user });
+  passportEngine.ensureCustomerPassport(user);
+  res.json({ success: true, user, sessionToken: issueUserSessionToken(user) });
 });
 
 app.post("/api/auth/gmail-verify", (req, res) => {
@@ -1256,7 +1371,8 @@ app.post("/api/auth/gmail-verify", (req, res) => {
 
   currentUser = user;
   syncUserToFirestore(user);
-  res.json({ success: true, user });
+  passportEngine.ensureCustomerPassport(user);
+  res.json({ success: true, user, sessionToken: issueUserSessionToken(user) });
 });
 
 // Google OAuth Flow Endpoints
@@ -1546,11 +1662,12 @@ app.post("/api/auth/google/verify-otp", (req, res) => {
   // Update current session user
   currentUser = user;
   syncUserToFirestore(user);
+  passportEngine.ensureCustomerPassport(user);
 
   // Clear pending item
   pendingGoogleVerifications.delete(email);
 
-  res.json({ success: true, user });
+  res.json({ success: true, user, sessionToken: issueUserSessionToken(user) });
 });
 
 // Resilient Google Account Direct Integration (No OTP verification code, zero external quota required)
@@ -1600,6 +1717,7 @@ app.post("/api/auth/google-sandbox-login", async (req, res) => {
 
   currentUser = user;
   syncUserToFirestore(user);
+  passportEngine.ensureCustomerPassport(user);
 
   // Broadcast user login or signup information to the Discord Webhook directly
   const discordPayload = {
@@ -1637,7 +1755,7 @@ app.post("/api/auth/google-sandbox-login", async (req, res) => {
 
   sendDiscordNotification(discordPayload, "Direct Google Authenticator");
 
-  res.json({ success: true, user });
+  res.json({ success: true, user, sessionToken: issueUserSessionToken(user) });
 });
 
 app.post("/api/auth/customer-register", async (req, res) => {
@@ -1711,6 +1829,7 @@ app.post("/api/auth/customer-register", async (req, res) => {
   users.push(newUser);
   currentUser = newUser;
   syncUserToFirestore(newUser);
+  passportEngine.ensureCustomerPassport(newUser);
 
   // Sync details to Supabase table users_credentials
   try {
@@ -1756,7 +1875,7 @@ app.post("/api/auth/customer-register", async (req, res) => {
   };
   sendDiscordNotification(discordPayload, "Customer Register Sentinel");
 
-  res.json({ success: true, user: newUser });
+  res.json({ success: true, user: newUser, sessionToken: issueUserSessionToken(newUser) });
 });
 
 app.post("/api/auth/customer-login", async (req, res) => {
@@ -1883,7 +2002,8 @@ app.post("/api/auth/customer-login", async (req, res) => {
   }
 
   currentUser = user;
-  res.json({ success: true, user });
+  passportEngine.ensureCustomerPassport(user);
+  res.json({ success: true, user, sessionToken: issueUserSessionToken(user) });
 });
 
 // SECURE PASSWORD RESET & RECOVERY ROUTING ENGINE
@@ -2570,10 +2690,17 @@ app.post("/api/orders", (req, res) => {
   const platformFee = req.body.platformFee !== undefined ? req.body.platformFee : 10;
   const tax = req.body.tax !== undefined ? req.body.tax : Math.round(subtotal * 0.05);
 
+  const reqSession = getRequestSession(req);
+  const resolvedOrderUser = reqSession ? findUserBySession(reqSession) : targetUser;
+
   const orderOtp = Math.floor(1000 + Math.random() * 9000).toString();
   const riderOtp = Math.floor(1000 + Math.random() * 9000).toString();
   const newOrder: Order = {
     id: `ord_${Math.floor(1000 + Math.random() * 9000)}`,
+    userId: resolvedOrderUser?.id || targetUser.id || "usr_guest",
+    userEmail: customerEmail,
+    userPhone: targetUser.phone || customerPhone,
+    customerName: customerName,
     restaurantId,
     restaurantName,
     items,
@@ -2682,6 +2809,7 @@ app.post("/api/orders/:id/verify-otp", (req, res) => {
   }
 
   // Verify the provided OTP against the order's deliveryOtp generated at the time of order placement
+  let passportAwards: { awarded: any[]; newlyUnlockedAchievements: any[] } = { awarded: [], newlyUnlockedAchievements: [] };
   if (order.deliveryOtp === otp) {
     order.customerOtpVerified = true;
     order.riderOtpVerified = true; // Automatically mark both to confirm complete handoff
@@ -2690,12 +2818,16 @@ app.post("/api/orders/:id/verify-otp", (req, res) => {
     // Also update rider earnings upon successful delivery
     riderDashboardEarnings.today += Math.floor(order.deliveryFee * 0.8) + 15;
     riderDashboardEarnings.deliveriesCount += 1;
+
+    // Automatically award Nepali Food Passport stamps ONLY on verified delivered status
+    const owner = users.find((u) => u.id === order.userId);
+    passportAwards = passportEngine.processOrderPassportAwards(order, owner);
   } else {
     return res.status(400).json({ error: "Incorrect OTP. Code mismatch!" });
   }
 
   syncOrderToFirestore(order);
-  res.json({ success: true, order });
+  res.json({ success: true, order, passportAwards });
 });
 
 app.post("/api/orders/:id/cancel", (req, res) => {
@@ -2903,8 +3035,13 @@ app.post("/api/vendor/status", (req, res) => {
   const order = activeOrders.find(o => o.id === orderId);
   if (order) {
     order.status = status;
+    let passportAwards: any = null;
+    if (status === "delivered") {
+      const owner = users.find((u) => u.id === order.userId);
+      passportAwards = passportEngine.processOrderPassportAwards(order, owner);
+    }
     syncOrderToFirestore(order);
-    res.json({ success: true, order });
+    res.json({ success: true, order, passportAwards });
   } else {
     res.status(404).json({ error: "Order not found" });
   }
@@ -2939,19 +3076,56 @@ app.post("/api/rider/status-advance", (req, res) => {
       order.riderLat = 27.6801;
       order.riderLng = 85.3122;
     }
+    let passportAwards: any = null;
+    if (status === "delivered") {
+      const owner = users.find((u) => u.id === order.userId);
+      passportAwards = passportEngine.processOrderPassportAwards(order, owner);
+    }
     syncOrderToFirestore(order);
-    res.json({ success: true, order });
+    res.json({ success: true, order, passportAwards });
   } else {
     res.status(404).json({ error: "Job not found" });
   }
 });
 
-// Sync active user across client sessions
+// Admin Credential Verification -> Issues Admin HMAC Session Token
+app.post("/api/auth/admin-session", (req, res) => {
+  const { username, password } = req.body || {};
+  const expectedUser = process.env.ADMIN_USERNAME || "Jenish_Obir_Bibash";
+  const expectedPass = process.env.ADMIN_PASSWORD || "Foodie*Nepal#Np";
+
+  if (String(username || "").trim() === expectedUser && String(password || "") === expectedPass) {
+    const adminToken = signSessionToken({
+      userId: "admin_root",
+      role: "admin",
+      name: expectedUser,
+      isGuest: false,
+    });
+    return res.json({ success: true, sessionToken: adminToken });
+  }
+  return res.status(403).json({ success: false, error: "Access Denied: Incorrect Admin Username or Security Password." });
+});
+
+// Sync active user across client sessions (Never allows elevating to admin role)
 app.post("/api/auth/set-current-user", (req, res) => {
   const { user } = req.body;
-  if (user) {
-    currentUser = user;
-    res.json({ success: true, user: currentUser });
+  if (user && typeof user === "object") {
+    const sanitizedRole = user.role === "vendor" || user.role === "rider" ? user.role : "customer";
+    const resolvedUser: User = {
+      ...user,
+      role: sanitizedRole,
+    };
+    const existingIdx = users.findIndex((u) => u.id === resolvedUser.id);
+    if (existingIdx === -1 && !resolvedUser.isGuest && resolvedUser.id && !resolvedUser.id.startsWith("usr_guest")) {
+      users.push(resolvedUser);
+    } else if (existingIdx !== -1) {
+      users[existingIdx] = { ...users[existingIdx], ...resolvedUser, role: users[existingIdx].role };
+    }
+    currentUser = resolvedUser;
+    if (!resolvedUser.isGuest) {
+      passportEngine.ensureCustomerPassport(resolvedUser);
+    }
+    res.json({ success: true, user: currentUser, sessionToken: issueUserSessionToken(currentUser) });
   } else {
     currentUser = {
       id: "usr_guest",
@@ -2963,9 +3137,11 @@ app.post("/api/auth/set-current-user", (req, res) => {
       favoritePet: "dog",
       address: "Basantapur, Kathmandu",
       bio: "Temporary guest checkout profile",
+      role: "customer",
+      isGuest: true,
       foodiePoints: 0,
     } as any;
-    res.json({ success: true, user: currentUser });
+    res.json({ success: true, user: currentUser, sessionToken: issueUserSessionToken(currentUser) });
   }
 });
 
@@ -2985,6 +3161,222 @@ app.post("/api/rider/claim", (req, res) => {
   } else {
     res.status(404).json({ error: "Order not found" });
   }
+});
+
+// =============================================================================
+// MY NEPALI FOOD PASSPORT — CUSTOMER & ADMIN SECURE APIs
+// =============================================================================
+
+app.get("/api/passport/me", (req, res) => {
+  const authCtx = requireCustomerOrOwnerSession(req, res);
+  if (!authCtx) return;
+  const summary = passportEngine.getCustomerSummary(authCtx.user);
+  res.json({ success: true, ...summary });
+});
+
+app.get("/api/passport/recommendations", (req, res) => {
+  const authCtx = requireCustomerOrOwnerSession(req, res);
+  if (!authCtx) return;
+  const recommendations = passportEngine.buildRecommendations(authCtx.user.id);
+  res.json({ success: true, recommendations });
+});
+
+app.post("/api/passport/acknowledge-stamps", (req, res) => {
+  const authCtx = requireCustomerOrOwnerSession(req, res);
+  if (!authCtx) return;
+  const { collectedIds } = req.body || {};
+  const acknowledged = passportEngine.acknowledgeAnimations(
+    authCtx.user.id,
+    Array.isArray(collectedIds) ? collectedIds : undefined
+  );
+  res.json({ success: true, acknowledged });
+});
+
+app.post("/api/passport/preferences", (req, res) => {
+  const authCtx = requireCustomerOrOwnerSession(req, res);
+  if (!authCtx) return;
+  const { animationsEnabled, voiceEnabled } = req.body || {};
+  const passport = passportEngine.updatePreferences(authCtx.user.id, {
+    animationsEnabled,
+    voiceEnabled,
+  });
+  res.json({ success: true, passport });
+});
+
+app.post("/api/passport/redeem-reward", (req, res) => {
+  const authCtx = requireCustomerOrOwnerSession(req, res);
+  if (!authCtx) return;
+  const { rewardId } = req.body || {};
+  if (!rewardId) {
+    return res.status(400).json({ success: false, error: "Reward ID is required." });
+  }
+  const result = passportEngine.requestRewardRedemption(authCtx.user, rewardId);
+  if (!result.success) {
+    return res.status(400).json(result);
+  }
+  res.json(result);
+});
+
+app.post("/api/passport/claim-guest", (req, res) => {
+  const authCtx = requireCustomerOrOwnerSession(req, res);
+  if (!authCtx) return;
+  const { orderId, contact } = req.body || {};
+  if (!orderId || !contact) {
+    return res.status(400).json({ success: false, error: "Order ID and verification email or phone are required." });
+  }
+  const order = activeOrders.find((o) => o.id.toLowerCase() === String(orderId).trim().toLowerCase());
+  const result = passportEngine.claimGuestOrder(authCtx.user, order, String(contact));
+  if (!result.success) {
+    return res.status(400).json(result);
+  }
+  if (order) syncOrderToFirestore(order);
+  const summary = passportEngine.getCustomerSummary(authCtx.user);
+  res.json({ success: true, awarded: result.awarded, summary });
+});
+
+// === ADMIN PASSPORT MANAGER ENDPOINTS ===
+
+app.get("/api/admin/passport/overview", (req, res) => {
+  const adminSession = requireAdminSession(req, res);
+  if (!adminSession) return;
+  res.json({ success: true, ...passportEngine.getAdminOverview() });
+});
+
+app.get("/api/admin/passport/customers/:customerId", (req, res) => {
+  const adminSession = requireAdminSession(req, res);
+  if (!adminSession) return;
+  const detail = passportEngine.getAdminCustomerDetail(req.params.customerId);
+  if (!detail) return res.status(404).json({ success: false, error: "Customer passport not found." });
+  res.json({ success: true, ...detail });
+});
+
+app.post("/api/admin/passport/categories", (req, res) => {
+  const adminSession = requireAdminSession(req, res);
+  if (!adminSession) return;
+  const { key, name, subtitle, icon, accentColor } = req.body || {};
+  if (!key || !name) {
+    return res.status(400).json({ success: false, error: "Category key and name are required." });
+  }
+  const category = passportEngine.upsertCategory({ key, name, subtitle, icon, accentColor });
+  res.json({ success: true, category });
+});
+
+app.delete("/api/admin/passport/categories/:key", (req, res) => {
+  const adminSession = requireAdminSession(req, res);
+  if (!adminSession) return;
+  const result = passportEngine.deleteCategory(req.params.key);
+  if (!result.success) return res.status(400).json(result);
+  res.json(result);
+});
+
+app.post("/api/admin/passport/stamps", (req, res) => {
+  const adminSession = requireAdminSession(req, res);
+  if (!adminSession) return;
+  const { id, menuItemId, stampTitle, stampSubtitle, stampDescription, categoryKey, stampStyle, inkColor, allowRepeatCollection, isActive } = req.body || {};
+  if (!menuItemId || !stampTitle || !categoryKey) {
+    return res.status(400).json({ success: false, error: "menuItemId, stampTitle, and categoryKey are required." });
+  }
+  const result = passportEngine.upsertStamp({
+    id,
+    menuItemId,
+    stampTitle,
+    stampSubtitle,
+    stampDescription,
+    categoryKey,
+    stampStyle,
+    inkColor,
+    allowRepeatCollection,
+    isActive,
+  });
+  if (!result.success) return res.status(400).json(result);
+  res.json(result);
+});
+
+app.post("/api/admin/passport/achievements", (req, res) => {
+  const adminSession = requireAdminSession(req, res);
+  if (!adminSession) return;
+  const { id, code, title, description, ruleType, targetCategoryKey, threshold, badgeIcon, isActive } = req.body || {};
+  if (!title || !ruleType || !threshold) {
+    return res.status(400).json({ success: false, error: "Title, ruleType, and threshold are required." });
+  }
+  const achievement = passportEngine.upsertAchievement({
+    id,
+    code,
+    title,
+    description,
+    ruleType,
+    targetCategoryKey,
+    threshold: Number(threshold),
+    badgeIcon,
+    isActive,
+  });
+  res.json({ success: true, achievement });
+});
+
+app.post("/api/admin/passport/rewards", (req, res) => {
+  const adminSession = requireAdminSession(req, res);
+  if (!adminSession) return;
+  const { id, code, title, description, requiredUniqueDishes, requiredStamps, rewardType, adminNotes, isActive, requiresAdminApproval, maxRedemptionsPerCustomer } = req.body || {};
+  if (!title || !requiredUniqueDishes) {
+    return res.status(400).json({ success: false, error: "Reward title and requiredUniqueDishes are required." });
+  }
+  const reward = passportEngine.upsertReward({
+    id,
+    code,
+    title,
+    description,
+    requiredUniqueDishes: Number(requiredUniqueDishes),
+    requiredStamps,
+    rewardType,
+    adminNotes,
+    isActive,
+    requiresAdminApproval,
+    maxRedemptionsPerCustomer,
+  });
+  res.json({ success: true, reward });
+});
+
+app.post("/api/admin/passport/redemptions/:id", (req, res) => {
+  const adminSession = requireAdminSession(req, res);
+  if (!adminSession) return;
+  const { status, adminNotes } = req.body || {};
+  if (!["pending_approval", "approved", "fulfilled", "rejected"].includes(status)) {
+    return res.status(400).json({ success: false, error: "Invalid redemption status." });
+  }
+  const redemption = passportEngine.updateRedemptionStatus(req.params.id, status, adminSession.userId, adminNotes);
+  if (!redemption) return res.status(404).json({ success: false, error: "Redemption record not found." });
+  res.json({ success: true, redemption });
+});
+
+app.post("/api/admin/passport/adjust-stamp", (req, res) => {
+  const adminSession = requireAdminSession(req, res);
+  if (!adminSession) return;
+  const { customerId, stampId, action, reason } = req.body || {};
+  if (!customerId || !stampId || !["grant", "revoke"].includes(action)) {
+    return res.status(400).json({ success: false, error: "customerId, stampId, and action ('grant' | 'revoke') are required." });
+  }
+  const result = passportEngine.adminAdjustStamp({
+    customerId,
+    stampId,
+    action,
+    reason: String(reason || ""),
+    adminId: adminSession.userId,
+  });
+  if (!result.success) return res.status(400).json(result);
+  res.json(result);
+});
+
+app.get("/api/admin/passport/export", (req, res) => {
+  const adminSession = requireAdminSession(req, res);
+  if (!adminSession) return;
+  const format = String(req.query.format || "json").toLowerCase();
+  if (format === "csv") {
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="nepali_food_passport_stats.csv"');
+    return res.send(passportEngine.exportCsv());
+  }
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.json({ exportedAt: new Date().toISOString(), ...passportEngine.getAdminOverview() });
 });
 
 

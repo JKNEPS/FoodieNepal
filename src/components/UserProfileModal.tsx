@@ -1,13 +1,15 @@
 import React, { useState, useRef } from "react";
 import { motion } from "motion/react";
-import { X, User, Mail, MapPin, Award, PenSquare, Camera, Check, Loader2, Sparkles, Lock, Eye, EyeOff, Shield, UploadCloud, Database, Settings } from "lucide-react";
-import { User as UserType } from "../types";
+import { X, User, Mail, MapPin, Award, PenSquare, Camera, Check, Loader2, Sparkles, Lock, Eye, EyeOff, Shield, UploadCloud, Database, Settings, BookOpen } from "lucide-react";
+import { User as UserType, PassportSummaryResponse } from "../types";
 import { reinitializeSupabase, resetSupabaseToDefault } from "../utils/supabase";
 
 interface UserProfileModalProps {
   user: UserType;
   onClose: () => void;
   onUpdateUser: (updatedUser: UserType) => void;
+  passportSummary?: PassportSummaryResponse | null;
+  onOpenPassport?: () => void;
 }
 
 // Client-side lightweight image resizing & compression to keep local/GCP payloads optimal
@@ -84,7 +86,7 @@ const PRESET_AVATARS = [
   }
 ];
 
-export default function UserProfileModal({ user, onClose, onUpdateUser }: UserProfileModalProps) {
+export default function UserProfileModal({ user, onClose, onUpdateUser, passportSummary, onOpenPassport }: UserProfileModalProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(user.name || "");
   const [email, setEmail] = useState(user.email || "");
@@ -600,6 +602,32 @@ export default function UserProfileModal({ user, onClose, onUpdateUser }: UserPr
                     </span>
                   </div>
                 </div>
+
+                {onOpenPassport && (
+                  <div className="bg-gradient-to-r from-[#8B1A1A] to-[#590C0C] text-[#FFF8F0] p-4 rounded-2xl border border-[#D4AF37]/60 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-[#D4AF37] font-bold block">
+                        My Nepali Food Passport
+                      </span>
+                      <p className="text-xs font-bold truncate mt-0.5 tabular-nums">
+                        {passportSummary?.passport
+                          ? `${passportSummary.passport.passportNumber} · ${passportSummary.passport.uniqueDishesCount} dishes (${passportSummary.passport.completionPercentage}%)`
+                          : "Collect Nepali culinary stamps as you explore"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenPassport();
+                      }}
+                      className="px-3 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#e5c152] text-[#3B0A0A] text-xs font-extrabold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>Open Passport</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* CHANGE PASSWORD CHALLENGE DRAWER */}

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Sparkles, UtensilsCrossed, ShieldCheck, ArrowRight, User, Settings, CheckCircle2, CloudLightning, X } from "lucide-react";
 import { UserRole } from "../types";
+import { saveAdminSessionToken } from "../utils/passportClient";
 
 interface OnboardingWizardProps {
   onComplete: (chosenRole: "customer" | "admin") => void;
@@ -44,7 +45,7 @@ export default function OnboardingWizard({ onComplete, onGoogleSignIn, onGuestLo
     }
   };
 
-  const handleAdminCredentialsSubmit = (e: React.FormEvent) => {
+  const handleAdminCredentialsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanUser = adminUser.trim();
     const cleanPass = adminPass;
@@ -69,14 +70,28 @@ export default function OnboardingWizard({ onComplete, onGoogleSignIn, onGuestLo
       })
     }).catch(err => console.error("Telemetry failed:", err));
 
-    setTimeout(() => {
+    try {
+      const res = await fetch("/api/auth/admin-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: cleanUser, password: cleanPass })
+      });
+      const data = await res.json();
+      setVerifying(false);
+      if (res.ok && data.success && data.sessionToken) {
+        saveAdminSessionToken(data.sessionToken);
+        onComplete("admin");
+      } else {
+        setSubmitError(data.error || "Access Denied: Incorrect Admin Username or Security Password.");
+      }
+    } catch {
       setVerifying(false);
       if (cleanUser === "Jenish_Obir_Bibash" && cleanPass === "Foodie*Nepal#Np") {
         onComplete("admin");
       } else {
         setSubmitError("Access Denied: Incorrect Admin Username or Security Password.");
       }
-    }, 700);
+    }
   };
 
   return (

@@ -12,7 +12,7 @@ import ARViewer from "./components/ARViewer";
 import CyberHub from "./components/CyberHub";
 import VendorDashboard from "./vendor/VendorDashboard";
 import RiderDashboard from "./rider/RiderDashboard";
-import { MenuItem, CartItem, Order, GroceryItem, User } from "./types";
+import { MenuItem, CartItem, Order, GroceryItem, User, PassportSummaryResponse, PassportStamp } from "./types";
 import LoginPortal from "./components/LoginPortal";
 import AdminPortalPanel from "./components/AdminPortalPanel";
 import GoogleFormsHub from "./components/GoogleFormsHub";
@@ -22,8 +22,18 @@ import OnboardingWizard from "./components/OnboardingWizard";
 import UserProfileModal from "./components/UserProfileModal";
 import DeliveryChargeModal from "./components/DeliveryChargeModal";
 import BackgroundMusicPlayer from "./components/BackgroundMusicPlayer";
+import FoodPassport from "./pages/FoodPassport";
+import StampUnlockModal from "./components/StampUnlockModal";
 import { insertOrderToSupabase } from "./utils/supabase";
 import { logOrderToGoogleSheets, sendGmailNotification } from "./utils/googleWorkspace";
+import {
+  syncCustomerSessionFromUser,
+  clearCustomerSessionToken,
+  clearAdminSessionToken,
+  fetchMyPassport,
+  acknowledgePassportStamps,
+  updatePassportPreferences
+} from "./utils/passportClient";
 
 const LOYALTY_ITEM_POINTS: Record<string, number> = {
   loyalty_momo: 600,
@@ -61,7 +71,7 @@ export default function App() {
       setShowLogin(true);
     }
   }, []);
-  const [currentView, setCurrentView] = useState<"home" | "restaurant" | "checkout" | "tracking" | "forms" | "complaints">("home");
+  const [currentView, setCurrentView] = useState<"home" | "restaurant" | "checkout" | "tracking" | "forms" | "complaints" | "passport">("home");
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>("rest_1");
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -84,6 +94,20 @@ export default function App() {
     }
   });
   const [cartPointsError, setCartPointsError] = useState("");
+  const [passportSummary, setPassportSummary] = useState<PassportSummaryResponse | null>(null);
+  const [passportLoading, setPassportLoading] = useState(false);
+
+  const loadPassport = async () => {
+    setPassportLoading(true);
+    try {
+      const data = await fetchMyPassport();
+      if (data) {
+        setPassportSummary(data);
+      }
+    } finally {
+      setPassportLoading(false);
+    }
+  };
 
   const handleOnboardingComplete = (chosenRole: "customer" | "admin") => {
     setPortalLock(chosenRole);
@@ -98,15 +122,13 @@ export default function App() {
     setGoogleUser(user);
     setLoyaltyPoints(user.isGuest ? 0 : (user.foodiePoints || 100));
     localStorage.setItem("foodienepal_google_user", JSON.stringify(user));
-    fetch("/api/auth/set-current-user", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user })
-    }).catch(e => console.warn(e));
+    syncCustomerSessionFromUser(user).then(() => loadPassport());
   };
 
   const handleGoogleSignOut = () => {
     setGoogleUser(null);
+    setPassportSummary(null);
+    clearCustomerSessionToken();
     localStorage.removeItem("foodienepal_google_user");
     fetch("/api/auth/set-current-user", {
       method: "POST",
@@ -118,6 +140,9 @@ export default function App() {
   const handleResetPortal = () => {
     setPortalLock(null);
     setGoogleUser(null);
+    setPassportSummary(null);
+    clearCustomerSessionToken();
+    clearAdminSessionToken();
     localStorage.removeItem("foodienepal_portal_lock");
     localStorage.removeItem("foodienepal_google_user");
     fetch("/api/auth/set-current-user", {
@@ -145,17 +170,15 @@ export default function App() {
     setLoyaltyPoints(0);
     localStorage.setItem("foodienepal_google_user", JSON.stringify(guestUser));
     
-    fetch("/api/auth/set-current-user", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user: guestUser })
-    }).catch(e => console.warn(e));
+    syncCustomerSessionFromUser(guestUser).then(() => loadPassport());
     
     setCurrentView("home");
   };
 
   const handleGuestSessionEnd = () => {
     setGoogleUser(null);
+    setPassportSummary(null);
+    clearCustomerSessionToken();
     setLoyaltyPoints(120);
     localStorage.removeItem("foodienepal_google_user");
     localStorage.removeItem("foodienepal_cart");
@@ -181,12 +204,13 @@ export default function App() {
 
   useEffect(() => {
     if (googleUser) {
-      fetch("/api/auth/set-current-user", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user: googleUser })
-      }).catch(e => console.warn(e));
+      syncCustomerSessionFromUser(googleUser).then(() => loadPassport());
     }
+    const handleSync = () => {
+      loadPassport();
+    };
+    window.addEventListener("order_status_sync", handleSync);
+    return () => window.removeEventListener("order_status_sync", handleSync);
   }, []);
 
   useEffect(() => {
@@ -513,11 +537,7 @@ export default function App() {
       
       // Update session user in database / server state of our applet fast
       try {
-        await fetch("/api/auth/set-current-user", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user: updatedUser })
-        });
+        await syncCustomerSessionFromUser(updatedUser);
       } catch (err) {
         console.warn("Could not sync updated guest user back to server:", err);
       }
@@ -648,6 +668,7 @@ export default function App() {
       const data = await res.json();
       if (data.success) {
         setActiveOrder(data.order);
+        await loadPassport();
       }
     } catch (err) {
       console.error(err);
@@ -759,6 +780,11 @@ export default function App() {
           });
         }}
         onToggleCyberHub={() => setShowCyberHub(!showCyberHub)}
+        onNavigatePassport={() => {
+          loadPassport();
+          setCurrentView("passport");
+        }}
+        passportBadgeCount={passportSummary?.passport?.totalStampsCollected || 0}
       />
 
       <main className="flex-1 mt-6 overflow-x-hidden">
@@ -811,6 +837,11 @@ export default function App() {
                   onChangeLoyaltyPoints={setLoyaltyPoints}
                   onTrackOrder={handleTrackOrder}
                   cartItems={cart}
+                  onOpenPassport={() => {
+                    loadPassport();
+                    setCurrentView("passport");
+                  }}
+                  passportSummary={passportSummary}
                 />
               )}
 
@@ -882,6 +913,51 @@ export default function App() {
                     onOpenLogin={() => setShowLogin(true)}
                   />
                 </div>
+              )}
+
+              {currentView === "passport" && (
+                <FoodPassport
+                  summary={passportSummary}
+                  loading={passportLoading}
+                  googleUser={googleUser}
+                  onRefreshPassport={loadPassport}
+                  onBackHome={() => setCurrentView("home")}
+                  onOpenLogin={() => setShowLogin(true)}
+                  onViewDish={(restaurantId) => {
+                    setSelectedRestaurantId(restaurantId);
+                    setCurrentView("restaurant");
+                  }}
+                  onOrderDish={(stamp: PassportStamp) => {
+                    const lowerName = stamp.dishName.toLowerCase();
+                    const isVegDish =
+                      lowerName.includes("veg") ||
+                      lowerName.includes("sel roti") ||
+                      lowerName.includes("jalebi") ||
+                      lowerName.includes("dhido") ||
+                      lowerName.includes("chatpate") ||
+                      lowerName.includes("lassi") ||
+                      lowerName.includes("alu tama") ||
+                      lowerName.includes("butter bun") ||
+                      lowerName.includes("croissant") ||
+                      lowerName.includes("almond cake") ||
+                      lowerName.includes("butter tea");
+                    const dishItem: MenuItem = {
+                      id: stamp.menuItemId,
+                      name: stamp.dishName,
+                      price: stamp.dishPrice,
+                      description: stamp.dishDescription,
+                      category: stamp.categoryName,
+                      image: stamp.dishImage,
+                      spiceLevel: "Medium",
+                      isVeg: isVegDish,
+                      ingredients: []
+                    };
+                    handleAddToCart(dishItem, stamp.restaurantId, stamp.restaurantName);
+                    if (googleUser) {
+                      setCurrentView("checkout");
+                    }
+                  }}
+                />
               )}
             </motion.div>
           </AnimatePresence>
@@ -994,6 +1070,12 @@ export default function App() {
             setCustomerAddress(updated.address || "Pokhara, Nepal");
             setLoyaltyPoints(updated.foodiePoints || 120);
           }}
+          passportSummary={passportSummary}
+          onOpenPassport={() => {
+            setShowUserProfile(false);
+            loadPassport();
+            setCurrentView("passport");
+          }}
         />
       )}
 
@@ -1080,6 +1162,41 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Celebratory Stamp Unlock Modal on verified order completion */}
+      {userRole === "customer" &&
+        !orderPlacedSuccess &&
+        !showLogin &&
+        currentView !== "checkout" &&
+        passportSummary &&
+        passportSummary.passport.animationsEnabled &&
+        passportSummary.pendingUnseenStamps.length > 0 && (
+          <StampUnlockModal
+            unseenStamps={passportSummary.pendingUnseenStamps}
+            catalogStamps={passportSummary.stamps}
+            voiceEnabled={passportSummary.passport.voiceEnabled}
+            onViewPassport={async () => {
+              await acknowledgePassportStamps(
+                passportSummary.pendingUnseenStamps.map((s) => s.id)
+              );
+              await loadPassport();
+              setCurrentView("passport");
+            }}
+            onDismiss={async () => {
+              await acknowledgePassportStamps(
+                passportSummary.pendingUnseenStamps.map((s) => s.id)
+              );
+              await loadPassport();
+            }}
+            onDisableAnimations={async () => {
+              await updatePassportPreferences({ animationsEnabled: false });
+              await acknowledgePassportStamps(
+                passportSummary.pendingUnseenStamps.map((s) => s.id)
+              );
+              await loadPassport();
+            }}
+          />
+        )}
 
       {/* Dynamic horizontal swipe gesture toaster feedback */}
       {swipeFeedback && (

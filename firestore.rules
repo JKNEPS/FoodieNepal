@@ -133,5 +133,58 @@ service cloud.firestore {
       allow read: if true; // Let customers/admins read configurations
       allow write: if isSignedIn(); // Let authenticated clients/admins modify or record checks
     }
+
+    // === MY NEPALI FOOD PASSPORT SECURITY RULES ===
+    // Strict Privacy & Anti-Tampering: Customers can only view their own passport,
+    // stamps are awarded exclusively by verified backend/admin, never client-side writes.
+
+    match /customer_passports/{passportId} {
+      allow get: if isSignedIn() && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isAdmin());
+      allow update: if isSignedIn() && existing().customerId == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['animationsEnabled', 'voiceEnabled', 'updatedAt']);
+      allow create, delete: if isAdmin();
+    }
+
+    match /passport_stamps/{stampId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /customer_collected_stamps/{collectedId} {
+      allow get: if isSignedIn() && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isAdmin());
+      allow update: if isSignedIn() && existing().customerId == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['animationSeen']);
+      allow create, delete: if isAdmin();
+    }
+
+    match /passport_achievements/{achievementId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /customer_achievements/{recordId} {
+      allow get: if isSignedIn() && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    match /passport_rewards/{rewardId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /customer_reward_redemptions/{redemptionId} {
+      allow get: if isSignedIn() && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isAdmin());
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /passport_stamp_transactions/{txId} {
+      allow get: if isSignedIn() && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.customerId == request.auth.uid || isAdmin());
+      allow create, update, delete: if isAdmin();
+    }
   }
 }
