@@ -24,6 +24,11 @@ import DeliveryChargeModal from "./components/DeliveryChargeModal";
 import BackgroundMusicPlayer from "./components/BackgroundMusicPlayer";
 import FoodPassport from "./pages/FoodPassport";
 import StampUnlockModal from "./components/StampUnlockModal";
+import LoginGreetingOverlay, {
+  hasShownGreetingThisSession,
+  markGreetingShownThisSession,
+  clearGreetingSessionFlag
+} from "./components/LoginGreetingOverlay";
 import { insertOrderToSupabase } from "./utils/supabase";
 import { logOrderToGoogleSheets, sendGmailNotification } from "./utils/googleWorkspace";
 import {
@@ -96,6 +101,22 @@ export default function App() {
   const [cartPointsError, setCartPointsError] = useState("");
   const [passportSummary, setPassportSummary] = useState<PassportSummaryResponse | null>(null);
   const [passportLoading, setPassportLoading] = useState(false);
+  const [showLoginGreeting, setShowLoginGreeting] = useState(false);
+
+  // Since portalLock initializes to null on a hard page reload, clear any stale
+  // pre-reload greeting flag at the onboarding gate so a fresh login/guest entry plays once.
+  useEffect(() => {
+    if (!portalLock) {
+      clearGreetingSessionFlag();
+    }
+  }, []);
+
+  const triggerLoginGreetingOnce = () => {
+    if (!hasShownGreetingThisSession()) {
+      markGreetingShownThisSession();
+      setShowLoginGreeting(true);
+    }
+  };
 
   const loadPassport = async () => {
     setPassportLoading(true);
@@ -115,6 +136,8 @@ export default function App() {
     localStorage.setItem("foodienepal_portal_lock", chosenRole);
     if (chosenRole === "customer") {
       setCurrentView("home");
+    } else if (chosenRole === "admin") {
+      triggerLoginGreetingOnce();
     }
   };
 
@@ -128,6 +151,8 @@ export default function App() {
   const handleGoogleSignOut = () => {
     setGoogleUser(null);
     setPassportSummary(null);
+    setShowLoginGreeting(false);
+    clearGreetingSessionFlag();
     clearCustomerSessionToken();
     localStorage.removeItem("foodienepal_google_user");
     fetch("/api/auth/set-current-user", {
@@ -141,6 +166,8 @@ export default function App() {
     setPortalLock(null);
     setGoogleUser(null);
     setPassportSummary(null);
+    setShowLoginGreeting(false);
+    clearGreetingSessionFlag();
     clearCustomerSessionToken();
     clearAdminSessionToken();
     localStorage.removeItem("foodienepal_portal_lock");
@@ -173,11 +200,14 @@ export default function App() {
     syncCustomerSessionFromUser(guestUser).then(() => loadPassport());
     
     setCurrentView("home");
+    triggerLoginGreetingOnce();
   };
 
   const handleGuestSessionEnd = () => {
     setGoogleUser(null);
     setPassportSummary(null);
+    setShowLoginGreeting(false);
+    clearGreetingSessionFlag();
     clearCustomerSessionToken();
     setLoyaltyPoints(120);
     localStorage.removeItem("foodienepal_google_user");
@@ -708,6 +738,7 @@ export default function App() {
                 }
               }
               setShowLogin(false);
+              triggerLoginGreetingOnce();
             }}
             onCancel={() => setShowLogin(false)}
             onGoogleSuccess={handleGoogleSuccess}
@@ -1055,6 +1086,7 @@ export default function App() {
               }
             }
             setShowLogin(false);
+            triggerLoginGreetingOnce();
           }}
           onCancel={() => setShowLogin(false)}
           onGoogleSuccess={handleGoogleSuccess}
@@ -1163,8 +1195,17 @@ export default function App() {
         </div>
       )}
 
+      {/* Post-Login Greeting Overlay (plays once per login session) */}
+      {showLoginGreeting && (
+        <LoginGreetingOverlay
+          userName={googleUser?.name}
+          onComplete={() => setShowLoginGreeting(false)}
+        />
+      )}
+
       {/* Celebratory Stamp Unlock Modal on verified order completion */}
       {userRole === "customer" &&
+        !showLoginGreeting &&
         !orderPlacedSuccess &&
         !showLogin &&
         currentView !== "checkout" &&
